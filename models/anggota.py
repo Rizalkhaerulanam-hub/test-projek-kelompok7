@@ -29,6 +29,11 @@ class Anggota(Pengguna):
     def get_pinjaman_aktif(self):
         return list(self.__pinjaman_aktif)
 
+    def pulihkan_pinjaman(self, peminjaman):
+        """Daftarkan pinjaman aktif yang dimuat dari database."""
+        self.__pinjaman_aktif.append(peminjaman)
+        self.__jumlah_pinjam += 1
+
     def punya_keterlambatan(self, hari_ini=None):
         return any(p.terlambat(hari_ini) for p in self.__pinjaman_aktif)
 

@@ -18,6 +18,12 @@ class Peminjaman:
         self.__status = "Belum diproses"
         self.__jumlah_perpanjang = 0
 
+    def pulihkan(self, status, tanggal_kembali, jumlah_perpanjang):
+        """Pulihkan keadaan dari database (stok buku TIDAK diubah)."""
+        self.__status = status
+        self.__tanggal_kembali = tanggal_kembali
+        self.__jumlah_perpanjang = jumlah_perpanjang
+
     def get_id(self):
         return self.__id_peminjaman
 

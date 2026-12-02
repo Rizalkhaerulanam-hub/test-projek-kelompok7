@@ -1,5 +1,8 @@
+import html
+
 import streamlit as st
 
+import database
 from models.anggota import Anggota
 from models.buku import Buku
 from models.peminjaman import Peminjaman
@@ -7,27 +10,46 @@ from models.petugas import Petugas
 
 KATEGORI = ["Umum", "Pemrograman", "Basis Data", "Jaringan", "Fiksi", "Sains"]
 
-st.set_page_config(page_title="Perpustakaan Digital", page_icon="📚", layout="wide")
+st.set_page_config(page_title="Perpustakaan", page_icon="📚", layout="wide")
+
+WARNA_KATEGORI = {"Pemrograman": "#0F766E", "Basis Data": "#2F5D9B", "Jaringan": "#6D4C9F",
+                  "Fiksi": "#B4532A", "Sains": "#4D7C0F", "Umum": "#64748B"}
 
 st.markdown("""
 <style>
-.block-container {padding-top: 2rem; max-width: 1100px;}
-.hero {background: linear-gradient(135deg, #1f4e79, #2e86ab); color: #fff;
-       padding: 1.4rem 1.6rem; border-radius: 16px; margin-bottom: 1.2rem;}
-.hero h1 {margin: 0; font-size: 1.8rem; color: #fff;}
-.hero p {margin: .2rem 0 0; opacity: .9;}
-.badge {display: inline-block; padding: 2px 10px; border-radius: 999px;
-        font-size: .75rem; font-weight: 600; color: #fff;}
-.ok {background: #2e9e5b;} .warn {background: #e08a00;} .bad {background: #d64545;}
-.muted {color: #6b7280; font-size: .85rem;}
-.judul {font-weight: 700; font-size: 1.05rem; margin: .3rem 0 0;}
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+html, body, [class*="css"] {font-family: 'Plus Jakarta Sans', sans-serif;}
+.block-container {padding-top: 1.6rem; max-width: 1080px;}
+.judul-situs {font-family: 'Fraunces', serif; font-size: 2rem; font-weight: 700; margin: 0; color: #1B2A41;}
+.sub-situs {color: #5B6B82; margin: .1rem 0 1.2rem;}
+[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 10px; background: #fff;}
+[data-testid="stMetric"] {background: #fff; border: 1px solid #E3E7ED; border-radius: 10px; padding: .7rem .9rem;}
+.buku {border-left: 6px solid var(--spine); padding: .15rem 0 .15rem .8rem; min-height: 5.2rem;}
+.buku .j {font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.08rem; line-height: 1.25; color: #1B2A41;}
+.buku .p {color: #5B6B82; font-size: .86rem; margin-top: .15rem;}
+.buku .k {color: var(--spine); font-size: .82rem; font-weight: 600; margin-top: .1rem;}
+.stok {font-size: .84rem; margin: .35rem 0 .1rem; color: #1B2A41;}
+.stok .titik {letter-spacing: 2px; color: #0F766E;}
+.stok.habis, .stok.habis .titik {color: #B91C1C;}
+.stok.tipis .titik {color: #B45309;}
+.bar {height: 8px; background: #E3E7ED; border-radius: 99px; overflow: hidden; margin: .5rem 0 .3rem;}
+.bar > div {height: 100%; border-radius: 99px;}
+.tempo {font-size: .88rem; font-weight: 600;}
+.ket {color: #5B6B82; font-size: .82rem;}
+.aman {color: #0F766E;} .dekat {color: #B45309;} .lewat {color: #B91C1C;}
+.stButton > button {border-radius: 8px; font-weight: 600;}
+.stTabs [data-baseweb="tab"] {font-weight: 600;}
 </style>
 """, unsafe_allow_html=True)
 
 
+def buat_petugas():
+    return Petugas("P001", "Rina Petugas", 82233445566, "admin", "admin123")
+
+
 def init_data():
-    """Buat satu Petugas (penampung seluruh data) beserta data contoh."""
-    petugas = Petugas("P001", "Rina Petugas", 82233445566, "admin", "admin123")
+    """Petugas (penampung seluruh data) beserta data contoh."""
+    petugas = buat_petugas()
     petugas.tambah_buku(Buku("B001", "Pemrograman Python", "Andi", 3, "Pemrograman"))
     petugas.tambah_buku(Buku("B002", "Basis Data", "Siti", 2, "Basis Data"))
     petugas.tambah_buku(Buku("B003", "Struktur Data", "Budi", 1, "Pemrograman"))
@@ -37,44 +59,109 @@ def init_data():
     return petugas
 
 
-if "petugas" not in st.session_state:
-    st.session_state.petugas = init_data()
-    st.session_state.login = False
-    st.session_state.no_transaksi = 0
+@st.cache_resource
+def get_db():
+    """Satu koneksi ke Neon per proses; None jika DATABASE_URL belum diatur."""
+    url = database.ambil_url()
+    if not url:
+        return None
+    db = database.Database(database.sambung(url))
+    db.siapkan(init_data())
+    return db
+
+
+def dengan_db(aksi):
+    """Jalankan aksi database; sambung ulang sekali jika koneksi Neon terputus (compute idle)."""
+    try:
+        return aksi(get_db())
+    except Exception:
+        get_db.clear()
+        return aksi(get_db())
+
+
+try:
+    db_aktif = get_db() is not None
+except Exception as e:
+    db_aktif = False
+    st.error(f"Tidak bisa tersambung ke Neon: {e}")
+
+if db_aktif:
+    petugas = buat_petugas()
+    st.session_state.no_transaksi = dengan_db(lambda db: db.muat(petugas))
+    st.session_state.petugas = petugas
+    st.session_state.setdefault("login", False)
+else:
+    if "petugas" not in st.session_state:
+        st.session_state.petugas = init_data()
+        st.session_state.login = False
+        st.session_state.no_transaksi = 0
+    st.sidebar.warning("DATABASE_URL belum diatur. Data hanya tersimpan sementara.")
 
 petugas = st.session_state.petugas
 
 
-def lencana(teks, kelas):
-    return f'<span class="badge {kelas}">{teks}</span>'
+def simpan():
+    if db_aktif:
+        dengan_db(lambda db: db.simpan(petugas))
 
 
-def lencana_stok(buku):
-    if not buku.tersedia():
-        return lencana("Habis", "bad")
-    return lencana(f"Tersedia · {buku.get_stok()}", "warn" if buku.get_stok() == 1 else "ok")
+def esc(teks):
+    return html.escape(str(teks))
 
 
-def lencana_tempo(p):
-    sisa = p.sisa_hari()
-    if sisa < 0:
-        return lencana(f"Terlambat {-sisa} hari", "bad")
-    if sisa <= 2:
-        return lencana(f"Sisa {sisa} hari", "warn")
-    return lencana(f"Sisa {sisa} hari", "ok")
-
-
-def kartu_buku(daftar, kolom=3):
+def kartu_buku(daftar, aksi=None, kolom=3):
+    """Tampilkan buku sebagai punggung buku berwarna. aksi(buku) menggambar tombol di kartu."""
     if not daftar:
-        st.info("Buku tidak ditemukan.")
+        st.info("Tidak ada buku yang cocok. Coba kata kunci lain atau pilih kategori Semua.")
         return
     grid = st.columns(kolom)
     for i, b in enumerate(daftar):
         with grid[i % kolom].container(border=True):
-            st.markdown(f"{lencana_stok(b)}", unsafe_allow_html=True)
-            st.markdown(f'<div class="judul">{b.get_judul()}</div>', unsafe_allow_html=True)
-            st.markdown(f'<div class="muted">{b.get_penulis()} · {b.get_kategori()} · {b.get_id()}</div>',
-                        unsafe_allow_html=True)
+            warna = WARNA_KATEGORI.get(b.get_kategori(), WARNA_KATEGORI["Umum"])
+            stok = b.get_stok()
+            kelas = "habis" if stok == 0 else "tipis" if stok == 1 else ""
+            titik = "●" * min(stok, 5) + "○" * (5 - min(stok, 5))
+            teks = "Stok habis" if stok == 0 else f"{stok} tersedia"
+            st.markdown(
+                f'<div class="buku" style="--spine:{warna}"><div class="j">{esc(b.get_judul())}</div>'
+                f'<div class="p">{esc(b.get_penulis())}</div><div class="k">{esc(b.get_kategori())}</div></div>'
+                f'<div class="stok {kelas}"><span class="titik">{titik}</span> {teks}</div>',
+                unsafe_allow_html=True)
+            if aksi:
+                aksi(b)
+
+
+def status_tempo(p):
+    sisa = p.sisa_hari()
+    if sisa < 0:
+        return "lewat", f"Terlambat {-sisa} hari"
+    if sisa == 0:
+        return "dekat", "Jatuh tempo hari ini"
+    return ("dekat" if sisa <= 2 else "aman"), f"Sisa {sisa} hari"
+
+
+def progres_pinjam(p):
+    total = Peminjaman.LAMA_PINJAM + p.get_jumlah_perpanjang() * Peminjaman.LAMA_PERPANJANG
+    persen = max(0, min(100, round((total - p.sisa_hari()) / total * 100)))
+    kelas, teks = status_tempo(p)
+    warna = {"aman": "#0F766E", "dekat": "#B45309", "lewat": "#B91C1C"}[kelas]
+    return (f'<div class="tempo {kelas}">{teks}</div>'
+            f'<div class="bar"><div style="width:{persen}%;background:{warna}"></div></div>'
+            f'<div class="ket">Jatuh tempo {p.get_jatuh_tempo():%d %b %Y}</div>')
+
+
+def pinjam(anggota, buku):
+    st.session_state.no_transaksi += 1
+    id_p = f"T{st.session_state.no_transaksi:03d}"
+    try:
+        p = anggota.pinjam_buku(buku, id_p)
+        petugas.catat_transaksi(p)
+        simpan()
+        st.toast(f"Dipinjam. Kembalikan sebelum {p.get_jatuh_tempo():%d %b %Y}.", icon="✅")
+        st.rerun()
+    except ValueError as e:
+        st.session_state.no_transaksi -= 1
+        st.error(str(e))
 
 
 def tabel_transaksi(daftar):
@@ -90,20 +177,22 @@ def tabel_transaksi(daftar):
     ], use_container_width=True, hide_index=True)
 
 
-st.markdown('<div class="hero"><h1>📚 Perpustakaan Digital</h1>'
-            '<p>Pinjam, perpanjang, dan kembalikan buku dalam satu tempat.</p></div>',
+st.markdown('<p class="judul-situs">Perpustakaan</p>'
+            '<p class="sub-situs">Cari buku, pinjam, perpanjang, dan kembalikan di satu tempat.</p>',
             unsafe_allow_html=True)
 
-st.sidebar.header("Menu")
 peran = st.sidebar.radio("Masuk sebagai", ["Anggota", "Petugas"])
-st.sidebar.caption(f"Aturan: maks {Anggota.BATAS_PINJAM} buku · {Peminjaman.LAMA_PINJAM} hari · "
-                   f"perpanjang {Peminjaman.BATAS_PERPANJANG}x · denda Rp{Peminjaman.DENDA_PER_HARI:,}/hari")
+with st.sidebar.expander("Aturan peminjaman"):
+    st.write(f"- Maksimal {Anggota.BATAS_PINJAM} buku sekaligus\n"
+             f"- Lama pinjam {Peminjaman.LAMA_PINJAM} hari\n"
+             f"- Perpanjang {Peminjaman.BATAS_PERPANJANG} kali (+{Peminjaman.LAMA_PERPANJANG} hari)\n"
+             f"- Denda Rp{Peminjaman.DENDA_PER_HARI:,} per hari terlambat")
 
 if peran == "Petugas":
     if not st.session_state.login:
         _, tengah, _ = st.columns([1, 2, 1])
         with tengah.form("form_login", border=True):
-            st.subheader("🔐 Login Petugas")
+            st.subheader("Login petugas")
             username = st.text_input("Username")
             password = st.text_input("Password", type="password")
             st.caption("Contoh akun: admin / admin123")
@@ -125,11 +214,11 @@ if peran == "Petugas":
         m[2].metric("Sedang dipinjam", sum(p.get_status() == "Dipinjam" for p in semua))
         m[3].metric("Terlambat", sum(p.terlambat() for p in semua))
 
-        menu = st.tabs(["📖 Buku", "👥 Anggota", "🧾 Transaksi"])
+        menu = st.tabs(["Buku", "Anggota", "Transaksi"])
 
         with menu[0]:
             kartu_buku(petugas.get_daftar_buku())
-            with st.expander("➕ Tambah buku"):
+            with st.expander("Tambah buku"):
                 with st.form("form_tambah_buku", clear_on_submit=True):
                     c1, c2 = st.columns(2)
                     id_b = c1.text_input("ID Buku")
@@ -142,6 +231,7 @@ if peran == "Petugas":
                             st.warning("ID, judul, dan penulis tidak boleh kosong.")
                         elif petugas.tambah_buku(Buku(id_b.strip(), judul.strip(), penulis.strip(),
                                                       int(stok), kategori)):
+                            simpan()
                             st.toast("Buku berhasil ditambahkan.", icon="✅")
                             st.rerun()
                         else:
@@ -149,7 +239,7 @@ if peran == "Petugas":
 
             daftar = petugas.get_daftar_buku()
             if daftar:
-                with st.expander("✏️ Ubah / hapus buku"):
+                with st.expander("Ubah atau hapus buku"):
                     pilih = st.selectbox("Pilih buku", [b.get_id() for b in daftar], key="ub_pilih",
                                          format_func=lambda i: f"{i} - {petugas.cari_buku(i).get_judul()}")
                     buku = petugas.cari_buku(pilih)
@@ -160,12 +250,14 @@ if peran == "Petugas":
                     kiri, kanan = st.columns(2)
                     if kiri.button("Simpan Perubahan", type="primary", use_container_width=True):
                         if petugas.ubah_buku(pilih, judul_u.strip(), penulis_u.strip(), int(stok_u)):
+                            simpan()
                             st.toast("Data buku diubah.", icon="✅")
                             st.rerun()
                         else:
                             st.error("Gagal mengubah buku.")
                     if kanan.button("Hapus Buku", use_container_width=True):
                         if petugas.hapus_buku(pilih):
+                            simpan()
                             st.toast("Buku dihapus.", icon="🗑️")
                             st.rerun()
                         else:
@@ -178,7 +270,7 @@ if peran == "Petugas":
                  "Status": "Ada keterlambatan" if a.punya_keterlambatan() else "Baik"}
                 for a in petugas.get_daftar_anggota()
             ], use_container_width=True, hide_index=True)
-            with st.expander("➕ Tambah anggota"):
+            with st.expander("Tambah anggota"):
                 with st.form("form_tambah_anggota", clear_on_submit=True):
                     id_a = st.text_input("ID Anggota")
                     nama = st.text_input("Nama")
@@ -187,17 +279,19 @@ if peran == "Petugas":
                         if not (id_a.strip() and nama.strip()):
                             st.warning("ID dan nama tidak boleh kosong.")
                         elif petugas.tambah_anggota(Anggota(id_a.strip(), nama.strip(), int(telp))):
+                            simpan()
                             st.toast("Anggota berhasil ditambahkan.", icon="✅")
                             st.rerun()
                         else:
                             st.error("ID anggota sudah terdaftar.")
             daftar_a = petugas.get_daftar_anggota()
             if daftar_a:
-                with st.expander("🗑️ Hapus anggota"):
+                with st.expander("Hapus anggota"):
                     hapus_id = st.selectbox("Pilih anggota", [a.get_id() for a in daftar_a], key="ha_pilih",
                                             format_func=lambda i: f"{i} - {petugas.cari_anggota(i).get_nama()}")
                     if st.button("Hapus Anggota"):
                         if petugas.hapus_anggota(hapus_id):
+                            simpan()
                             st.toast("Anggota dihapus.", icon="🗑️")
                             st.rerun()
                         else:
@@ -217,7 +311,7 @@ else:
         anggota = petugas.cari_anggota(id_anggota)
         aktif = anggota.get_pinjaman_aktif()
 
-        st.subheader(f"Halo, {anggota.get_nama()} 👋")
+        st.subheader(f"Halo, {anggota.get_nama()}")
         m = st.columns(3)
         m[0].metric("Sedang dipinjam", f"{anggota.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}")
         m[1].metric("Sisa kuota", Anggota.BATAS_PINJAM - anggota.get_jumlah_pinjam())
@@ -225,61 +319,50 @@ else:
         if anggota.punya_keterlambatan():
             st.warning("Ada buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
 
-        tab = st.tabs(["🔎 Katalog", "📚 Pinjaman Saya", "🕘 Riwayat"])
+        tab = st.tabs(["Katalog", "Pinjaman saya", "Riwayat"])
 
         with tab[0]:
             f1, f2 = st.columns([2, 1])
-            kata = f1.text_input("Cari judul / penulis", placeholder="mis. python")
+            kata = f1.text_input("Cari buku", placeholder="Judul atau nama penulis")
             kat = f2.selectbox("Kategori", ["Semua"] + sorted({b.get_kategori() for b in petugas.get_daftar_buku()}))
             hasil = [b for b in anggota.cari_buku(petugas.get_daftar_buku(), kata)
                      if kat == "Semua" or b.get_kategori() == kat]
-            kartu_buku(hasil)
 
-            tersedia = [b for b in hasil if b.tersedia()]
-            if tersedia:
-                with st.container(border=True):
-                    st.markdown("**Pinjam buku**")
-                    id_buku = st.selectbox(
-                        "Pilih buku", [b.get_id() for b in tersedia],
-                        format_func=lambda i: petugas.cari_buku(i).get_judul())
-                    if st.button("Pinjam Buku", type="primary"):
-                        st.session_state.no_transaksi += 1
-                        id_p = f"T{st.session_state.no_transaksi:03d}"
-                        try:
-                            p = anggota.pinjam_buku(petugas.cari_buku(id_buku), id_p)
-                            petugas.catat_transaksi(p)
-                            st.toast(f"Berhasil! Jatuh tempo {p.get_jatuh_tempo()}", icon="✅")
-                            st.rerun()
-                        except ValueError as e:
-                            st.session_state.no_transaksi -= 1
-                            st.error(str(e))
+            def tombol_pinjam(b):
+                if st.button("Pinjam", key=f"pinjam_{b.get_id()}", type="primary",
+                             disabled=not b.tersedia(), use_container_width=True):
+                    pinjam(anggota, b)
+
+            kartu_buku(hasil, tombol_pinjam)
 
         with tab[1]:
             if not aktif:
-                st.info("Tidak ada buku yang sedang dipinjam.")
+                st.info("Belum ada buku yang Anda pinjam. Buka Katalog untuk memilih buku.")
             for p in aktif:
                 with st.container(border=True):
-                    kiri, tengah, kanan = st.columns([3, 2, 2])
-                    kiri.markdown(f'<div class="judul">{p.get_buku().get_judul()}</div>'
-                                  f'<div class="muted">{p.get_id()} · pinjam {p.get_tanggal_pinjam()}</div>',
-                                  unsafe_allow_html=True)
-                    tengah.markdown(f"{lencana_tempo(p)}<div class='muted'>Jatuh tempo {p.get_jatuh_tempo()}"
-                                    f" · diperpanjang {p.get_jumlah_perpanjang()}x</div>",
-                                    unsafe_allow_html=True)
+                    kiri, tengah, kanan = st.columns([3, 3, 2])
+                    warna = WARNA_KATEGORI.get(p.get_buku().get_kategori(), WARNA_KATEGORI["Umum"])
+                    kiri.markdown(f'<div class="buku" style="--spine:{warna}"><div class="j">'
+                                  f'{esc(p.get_buku().get_judul())}</div><div class="p">'
+                                  f'{esc(p.get_buku().get_penulis())}</div><div class="k">'
+                                  f'Transaksi {p.get_id()}</div></div>', unsafe_allow_html=True)
+                    tengah.markdown(progres_pinjam(p), unsafe_allow_html=True)
                     with kanan:
                         if st.button("Perpanjang", key=f"pj_{p.get_id()}", disabled=not p.bisa_diperpanjang(),
                                      use_container_width=True):
                             try:
                                 baru = anggota.perpanjang_buku(p)
-                                st.toast(f"Diperpanjang sampai {baru}", icon="🔁")
+                                simpan()
+                                st.toast(f"Diperpanjang sampai {baru:%d %b %Y}.", icon="🔁")
                                 st.rerun()
                             except ValueError as e:
                                 st.error(str(e))
                         if st.button("Kembalikan", key=f"kb_{p.get_id()}", type="primary",
                                      use_container_width=True):
                             denda = anggota.kembalikan_buku(p)
-                            st.session_state.pesan = (f"Denda keterlambatan: Rp{denda:,}" if denda
-                                                      else "Buku dikembalikan tepat waktu. Terima kasih!")
+                            simpan()
+                            st.session_state.pesan = (f"Dikembalikan. Denda keterlambatan Rp{denda:,}." if denda
+                                                      else "Dikembalikan tepat waktu. Terima kasih!")
                             st.rerun()
             if st.session_state.get("pesan"):
                 st.success(st.session_state.pop("pesan"))
