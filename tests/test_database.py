@@ -1,39 +1,11 @@
-import sqlite3
+from tempfile import TemporaryDirectory
+from pathlib import Path
 import unittest
 
-from database import Database
+from database import Database, KonflikData
 from models.anggota import Anggota
 from models.buku import Buku
 from models.petugas import Petugas
-
-
-class _Kursor:
-    """Adaptasi placeholder %s -> ? agar logika SQL bisa diuji dengan SQLite (tanpa Neon)."""
-    def __init__(self, kursor):
-        self.k = kursor
-
-    def execute(self, sql, params=()):
-        self.k.execute(sql.replace("%s", "?"), params)
-
-    def fetchone(self):
-        return self.k.fetchone()
-
-    def fetchall(self):
-        return self.k.fetchall()
-
-
-class _Koneksi:
-    def __init__(self):
-        self.c = sqlite3.connect(":memory:")
-
-    def cursor(self):
-        return _Kursor(self.c.cursor())
-
-    def commit(self):
-        self.c.commit()
-
-    def rollback(self):
-        self.c.rollback()
 
 
 def petugas_baru():
@@ -45,7 +17,8 @@ class TestDatabase(unittest.TestCase):
         contoh = petugas_baru()
         contoh.tambah_buku(Buku("B001", "Python", "Andi", 3, "Pemrograman"))
         contoh.tambah_anggota(Anggota("A001", "Budi", 81234567890))
-        self.db = Database(_Koneksi())
+        self.lokasi = Path(self.enterContext(TemporaryDirectory())) / "perpustakaan.sqlite3"
+        self.db = Database(self.lokasi)
         self.db.siapkan(contoh)
 
     def muat(self):
@@ -67,6 +40,7 @@ class TestDatabase(unittest.TestCase):
         a.perpanjang_buku(t)
         self.db.simpan(p)
 
+        self.db = Database(self.lokasi)
         p2, n = self.muat()
         self.assertEqual(n, 1)
         a2, t2 = p2.cari_anggota("A001"), p2.cari_peminjaman("T001")
@@ -75,6 +49,18 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(t2.get_jumlah_perpanjang(), 1)
         self.assertEqual(t2.get_jatuh_tempo(), t.get_jatuh_tempo())
         self.assertEqual(a2.get_pinjaman_aktif(), [t2])
+
+    def test_sesi_lama_tidak_menimpa_perubahan(self):
+        lama = Database(self.lokasi)
+        salinan = petugas_baru()
+        lama.muat(salinan)
+        terkini, _ = self.muat()
+        terkini.tambah_buku(Buku("B002", "Sains", "Ani", 1))
+        self.db.simpan(terkini)
+        with self.assertRaises(KonflikData):
+            lama.simpan(salinan)
+        baca, _ = self.muat()
+        self.assertIsNotNone(baca.cari_buku("B002"))
 
     def test_kembali_lalu_hapus(self):
         p, _ = self.muat()

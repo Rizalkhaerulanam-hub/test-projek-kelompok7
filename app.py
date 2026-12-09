@@ -1,4 +1,5 @@
 import html
+import sqlite3
 
 import streamlit as st
 
@@ -18,13 +19,30 @@ WARNA_KATEGORI = {"Pemrograman": "#0F766E", "Basis Data": "#2F5D9B", "Jaringan":
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
-html, body, [class*="css"] {font-family: 'Plus Jakarta Sans', sans-serif;}
-.block-container {padding-top: 1.6rem; max-width: 1080px;}
-.judul-situs {font-family: 'Fraunces', serif; font-size: 2rem; font-weight: 700; margin: 0; color: #1B2A41;}
-.sub-situs {color: #5B6B82; margin: .1rem 0 1.2rem;}
-[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 10px; background: #fff;}
-[data-testid="stMetric"] {background: #fff; border: 1px solid #E3E7ED; border-radius: 10px; padding: .7rem .9rem;}
+[data-testid="stMainBlockContainer"] {max-width: 1120px; padding-top: 4rem;}
+.judul-situs {font: 700 clamp(1.7rem, 4vw, 2.55rem)/1.1 Georgia, serif; color: #183c36; margin: 0;}
+.sub-situs {color: #445952; margin: .4rem 0 .7rem;}
+[data-testid="stMetric"] {background: #fff; border: 1px solid #dce4dc; border-radius: 10px; padding: .5rem .8rem;}
+.sampul {display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); align-items: center; gap: .9rem;}
+.sampul-art {background-color: var(--spine); width: 5.25rem; height: 7rem; border-radius: 2px 6px 6px 2px;
+    box-shadow: inset 4px 0 #0003, inset 6px 0 #ffffff55, 2px 3px 0 #d7d8cc;
+    background-image: repeating-radial-gradient(circle at 100% 100%, transparent 0 8px, #ffffff44 9px 10px, transparent 11px 17px);}
+.sampul-art.garis {background-image: repeating-linear-gradient(135deg, transparent 0 12px, #ffffff55 13px 15px, transparent 16px 24px);}
+.sampul-art.kotak {background-image: linear-gradient(90deg, #ffffff44 1px, transparent 1px), linear-gradient(#ffffff44 1px, transparent 1px);background-size: 15px 15px;}
+.sampul-art span {display: block; margin: .8rem .65rem; color: white; font: 700 1.25rem/1.1 Georgia, serif;}
+.sampul .j {font: 700 1.15rem/1.25 Georgia, serif; color: #203a35; overflow-wrap: anywhere;}
+.sampul .p {color: #42534f; overflow-wrap: anywhere;}
+.sampul .k {color: #4c5e58; font-size: .8rem; margin-top: .4rem;}
+@media (max-width: 640px) {
+  [data-testid="stMainBlockContainer"] {padding: 3.75rem 1rem 2rem;}
+  [data-testid="stHorizontalBlock"]:has(.sampul) {flex-direction: column;}
+  [data-testid="stHorizontalBlock"]:has(.sampul) > [data-testid="stColumn"] {width: 100%; flex: 1 1 auto; min-width: 0;}
+  .stTabs [role="tablist"] {gap: .25rem;}
+  .stTabs [role="tab"] {padding-inline: .45rem; min-height: 44px;}
+  [data-testid="stButton"] button {min-height: 44px;}
+  .sampul {grid-template-columns: 4.5rem minmax(0,1fr);}
+  .sampul-art {width: 4.5rem; height: 6rem;}
+}
 .buku {border-left: 6px solid var(--spine); padding: .15rem 0 .15rem .8rem; min-height: 5.2rem;}
 .buku .j {font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.08rem; line-height: 1.25; color: #1B2A41;}
 .buku .p {color: #5B6B82; font-size: .86rem; margin-top: .15rem;}
@@ -60,26 +78,6 @@ def init_data():
     return petugas
 
 
-@st.cache_resource
-def get_db():
-    """Satu koneksi ke Neon per proses; None jika DATABASE_URL belum diatur."""
-    url = database.ambil_url()
-    if not url:
-        return None
-    db = database.Database(database.sambung(url))
-    db.siapkan(init_data())
-    return db
-
-
-def dengan_db(aksi):
-    """Jalankan aksi database; sambung ulang sekali jika koneksi Neon terputus (compute idle)."""
-    try:
-        return aksi(get_db())
-    except Exception:
-        get_db.clear()
-        return aksi(get_db())
-
-
 # Periksa identitas sebelum memuat data dan sebelum memproses setiap aksi UI.
 try:
     pengaturan_login = st.secrets.get("auth", {})
@@ -106,28 +104,25 @@ if akun is None:
     st.error("Akses ditolak. Jika sesi kedaluwarsa, keluar dan masuk kembali.")
     st.stop()
 
+db = database.Database(database.lokasi_database())
+petugas = buat_petugas()
 try:
-    db_aktif = get_db() is not None
-except Exception as e:
-    db_aktif = False
-    st.error(f"Tidak bisa tersambung ke Neon: {e}")
-
-if db_aktif:
-    petugas = buat_petugas()
-    st.session_state.no_transaksi = dengan_db(lambda db: db.muat(petugas))
-    st.session_state.petugas = petugas
-else:
-    if "petugas" not in st.session_state:
-        st.session_state.petugas = init_data()
-        st.session_state.no_transaksi = 0
-    st.sidebar.warning("DATABASE_URL belum diatur. Data hanya tersimpan sementara.")
-
-petugas = st.session_state.petugas
+    db.siapkan(init_data())
+    st.session_state.no_transaksi = db.muat(petugas)
+except (OSError, sqlite3.Error):
+    st.error("Penyimpanan internal tidak dapat dibuka. Hubungi pengelola.")
+    st.stop()
 
 
 def simpan():
-    if db_aktif:
-        dengan_db(lambda db: db.simpan(petugas))
+    try:
+        db.simpan(petugas)
+    except database.KonflikData:
+        st.warning("Sesi lain telah memperbarui data. Muat ulang halaman dan ulangi tindakan Anda.")
+        st.stop()
+    except (OSError, sqlite3.Error):
+        st.error("Perubahan gagal disimpan. Muat ulang halaman sebelum mencoba lagi.")
+        st.stop()
 
 
 def esc(teks):
@@ -135,23 +130,27 @@ def esc(teks):
 
 
 def kartu_buku(daftar, aksi=None, kolom=3):
-    """Tampilkan buku sebagai punggung buku berwarna. aksi(buku) menggambar tombol di kartu."""
+    """Tampilkan katalog dengan ilustrasi sampul. aksi(buku) menggambar tombol di kartu."""
     if not daftar:
         st.info("Tidak ada buku yang cocok. Coba kata kunci lain atau pilih kategori Semua.")
         return
-    grid = st.columns(kolom)
     for i, b in enumerate(daftar):
+        if i % kolom == 0:
+            grid = st.columns(kolom)
         with grid[i % kolom].container(border=True):
             warna = WARNA_KATEGORI.get(b.get_kategori(), WARNA_KATEGORI["Umum"])
             stok = b.get_stok()
             kelas = "habis" if stok == 0 else "tipis" if stok == 1 else ""
-            titik = "●" * min(stok, 5) + "○" * (5 - min(stok, 5))
+            pola = ("lingkar", "garis", "kotak")[sum(map(ord, b.get_id())) % 3]
+            inisial = "".join(kata[0] for kata in b.get_judul().split()[:2]).upper()
             teks = "Stok habis" if stok == 0 else f"{stok} tersedia"
             st.markdown(
-                f'<div class="buku" style="--spine:{warna}"><div class="j">{esc(b.get_judul())}</div>'
-                f'<div class="p">{esc(b.get_penulis())}</div><div class="k">{esc(b.get_kategori())}</div></div>'
-                f'<div class="stok {kelas}"><span class="titik">{titik}</span> {teks}</div>',
-                unsafe_allow_html=True)
+                f'<div class="sampul" style="--spine:{warna}">'
+                f'<div class="sampul-art {pola}" aria-hidden="true"><span>{esc(inisial)}</span></div>'
+                f'<div><div class="j">{esc(b.get_judul())}</div>'
+                f'<div class="p">{esc(b.get_penulis())}</div>'
+                f'<div class="k">{esc(b.get_kategori())}</div></div></div>'
+                f'<div class="stok {kelas}">{teks}</div>', unsafe_allow_html=True)
             if aksi:
                 aksi(b)
 
@@ -202,8 +201,8 @@ def tabel_transaksi(daftar):
     ], use_container_width=True, hide_index=True)
 
 
-st.markdown('<p class="judul-situs">Perpustakaan</p>'
-            '<p class="sub-situs">Cari buku, pinjam, perpanjang, dan kembalikan di satu tempat.</p>',
+st.markdown('<h1 class="judul-situs">Perpustakaan</h1>'
+            f'<p class="sub-situs">{esc(akun.peran.capitalize())} · {esc(akun.id_lokal)}</p>',
             unsafe_allow_html=True)
 
 st.sidebar.text(f"{akun.peran.capitalize()} · {akun.id_lokal}")
@@ -317,14 +316,6 @@ else:
         st.stop()
     aktif = anggota.get_pinjaman_aktif()
 
-    st.subheader(f"Halo, {anggota.get_nama()}")
-    m = st.columns(3)
-    m[0].metric("Sedang dipinjam", f"{anggota.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}")
-    m[1].metric("Sisa kuota", Anggota.BATAS_PINJAM - anggota.get_jumlah_pinjam())
-    m[2].metric("Estimasi denda", f"Rp{sum(p.denda_berjalan() for p in aktif):,}")
-    if anggota.punya_keterlambatan():
-        st.warning("Ada buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
-
     tab = st.tabs(["Katalog", "Pinjaman saya", "Riwayat"])
 
     with tab[0]:
@@ -334,6 +325,8 @@ else:
         hasil = [b for b in anggota.cari_buku(petugas.get_daftar_buku(), kata)
                  if kat == "Semua" or b.get_kategori() == kat]
 
+        st.caption(f"{len(hasil)} judul ditemukan")
+
         def tombol_pinjam(b):
             if st.button("Pinjam", key=f"pinjam_{b.get_id()}", type="primary",
                          disabled=not b.tersedia(), use_container_width=True):
@@ -342,6 +335,12 @@ else:
         kartu_buku(hasil, tombol_pinjam)
 
     with tab[1]:
+        m = st.columns(3)
+        m[0].metric("Sedang dipinjam", f"{anggota.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}")
+        m[1].metric("Sisa kuota", Anggota.BATAS_PINJAM - anggota.get_jumlah_pinjam())
+        m[2].metric("Estimasi denda", f"Rp{sum(p.denda_berjalan() for p in aktif):,}")
+        if anggota.punya_keterlambatan():
+            st.warning("Ada buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
         if not aktif:
             st.info("Belum ada buku yang Anda pinjam. Buka Katalog untuk memilih buku.")
         for p in aktif:

@@ -1,6 +1,8 @@
-"""Penyimpanan ke Neon (PostgreSQL). Objek model tetap dipakai apa adanya:
-data dimuat ke objek Petugas saat start, dan disimpan kembali setelah tiap perubahan."""
+"""Penyimpanan internal perpustakaan dalam satu berkas SQLite."""
 import os
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 from datetime import date
 
 from models.anggota import Anggota
@@ -21,20 +23,13 @@ SKEMA = [
 ]
 
 
-def ambil_url():
-    """DATABASE_URL dari st.secrets (Streamlit) atau variabel lingkungan."""
-    try:
-        import streamlit as st
-        if "DATABASE_URL" in st.secrets:
-            return st.secrets["DATABASE_URL"]
-    except Exception:
-        pass
-    return os.environ.get("DATABASE_URL")
+def lokasi_database():
+    lokasi = os.environ.get("PERPUSTAKAAN_DB_PATH")
+    return Path(lokasi) if lokasi else Path(__file__).resolve().parent / "data" / "perpustakaan.sqlite3"
 
 
-def sambung(url):
-    import psycopg2
-    return psycopg2.connect(url)
+class KonflikData(Exception):
+    """Sesi lain telah menyimpan versi data yang lebih baru."""
 
 
 def _tgl(nilai):
@@ -43,26 +38,36 @@ def _tgl(nilai):
     return date.fromisoformat(str(nilai))
 
 
+def _iso(nilai):
+    return nilai.isoformat() if nilai else None
+
+
 class Database:
-    def __init__(self, koneksi):
-        self.__koneksi = koneksi
+    def __init__(self, lokasi):
+        self.lokasi = Path(lokasi)
+        self.revisi = None
+
+    def sambung(self):
+        self.lokasi.parent.mkdir(parents=True, exist_ok=True)
+        return sqlite3.connect(self.lokasi, timeout=5)
 
     def siapkan(self, petugas_contoh):
-        """Buat tabel; isi data contoh hanya jika database masih kosong."""
-        cur = self.__koneksi.cursor()
-        for ddl in SKEMA:
-            cur.execute(ddl)
-        cur.execute("SELECT COUNT(*) FROM buku")
-        kosong = cur.fetchone()[0] == 0
-        cur.execute("SELECT COUNT(*) FROM anggota")
-        kosong = kosong and cur.fetchone()[0] == 0
-        self.__koneksi.commit()
-        if kosong:
-            self.simpan(petugas_contoh)
+        with closing(self.sambung()) as koneksi, koneksi:
+            koneksi.execute("BEGIN IMMEDIATE")
+            for ddl in SKEMA:
+                koneksi.execute(ddl)
+            koneksi.execute("CREATE TABLE IF NOT EXISTS versi (id INTEGER PRIMARY KEY, revisi INTEGER NOT NULL)")
+            baru = koneksi.execute("INSERT OR IGNORE INTO versi VALUES (1, 0)").rowcount
+            if baru:
+                self._tulis(koneksi.cursor(), petugas_contoh)
 
     def muat(self, petugas):
-        """Isi objek Petugas dari database; kembalikan jumlah transaksi."""
-        cur = self.__koneksi.cursor()
+        with closing(self.sambung()) as koneksi, koneksi:
+            koneksi.execute("BEGIN")
+            self.revisi = koneksi.execute("SELECT revisi FROM versi WHERE id=1").fetchone()[0]
+            return self._baca(koneksi.cursor(), petugas)
+
+    def _baca(self, cur, petugas):
         cur.execute("SELECT id, judul, penulis, stok, kategori FROM buku ORDER BY id")
         buku = {r[0]: Buku(r[0], r[1], r[2], r[3], r[4]) for r in cur.fetchall()}
         cur.execute("SELECT id, nama, no_telepon FROM anggota ORDER BY id")
@@ -85,37 +90,39 @@ class Database:
         return len(baris)
 
     def simpan(self, petugas):
-        """Simpan seluruh keadaan Petugas dalam satu transaksi."""
-        cur = self.__koneksi.cursor()
-        try:
-            for b in petugas.get_daftar_buku():
-                cur.execute(
-                    """INSERT INTO buku (id, judul, penulis, stok, kategori) VALUES (%s,%s,%s,%s,%s)
-                       ON CONFLICT (id) DO UPDATE SET judul=EXCLUDED.judul, penulis=EXCLUDED.penulis,
-                       stok=EXCLUDED.stok, kategori=EXCLUDED.kategori""",
-                    (b.get_id(), b.get_judul(), b.get_penulis(), b.get_stok(), b.get_kategori()))
-            for a in petugas.get_daftar_anggota():
-                cur.execute(
-                    """INSERT INTO anggota (id, nama, no_telepon) VALUES (%s,%s,%s)
-                       ON CONFLICT (id) DO UPDATE SET nama=EXCLUDED.nama, no_telepon=EXCLUDED.no_telepon""",
-                    (a.get_id(), a.get_nama(), a.get_no_telepon()))
-            for p in petugas.get_daftar_peminjaman():
-                cur.execute(
-                    """INSERT INTO peminjaman (id, id_anggota, id_buku, tanggal_pinjam, tanggal_kembali,
-                       status, jumlah_perpanjang) VALUES (%s,%s,%s,%s,%s,%s,%s)
-                       ON CONFLICT (id) DO UPDATE SET tanggal_kembali=EXCLUDED.tanggal_kembali,
-                       status=EXCLUDED.status, jumlah_perpanjang=EXCLUDED.jumlah_perpanjang""",
-                    (p.get_id(), p.get_anggota().get_id(), p.get_buku().get_id(),
-                     p.get_tanggal_pinjam(), p.get_tanggal_kembali(), p.get_status(),
-                     p.get_jumlah_perpanjang()))
-            # hapus baris yang sudah dihapus petugas (riwayat peminjaman tidak pernah dihapus)
-            for tabel, ids in (("buku", [b.get_id() for b in petugas.get_daftar_buku()]),
-                               ("anggota", [a.get_id() for a in petugas.get_daftar_anggota()])):
-                cur.execute(f"SELECT id FROM {tabel}")
-                for (i,) in cur.fetchall():
-                    if i not in ids:
-                        cur.execute(f"DELETE FROM {tabel} WHERE id = %s", (i,))
-            self.__koneksi.commit()
-        except Exception:
-            self.__koneksi.rollback()
-            raise
+        with closing(self.sambung()) as koneksi, koneksi:
+            dipakai = koneksi.execute("UPDATE versi SET revisi=revisi+1 WHERE id=1 AND revisi=?",
+                                      (self.revisi,)).rowcount
+            if not dipakai:
+                raise KonflikData()
+            self._tulis(koneksi.cursor(), petugas)
+        self.revisi += 1
+
+    def _tulis(self, cur, petugas):
+        for b in petugas.get_daftar_buku():
+            cur.execute(
+                """INSERT INTO buku (id, judul, penulis, stok, kategori) VALUES (?,?,?,?,?)
+                   ON CONFLICT (id) DO UPDATE SET judul=EXCLUDED.judul, penulis=EXCLUDED.penulis,
+                   stok=EXCLUDED.stok, kategori=EXCLUDED.kategori""",
+                (b.get_id(), b.get_judul(), b.get_penulis(), b.get_stok(), b.get_kategori()))
+        for a in petugas.get_daftar_anggota():
+            cur.execute(
+                """INSERT INTO anggota (id, nama, no_telepon) VALUES (?,?,?)
+                   ON CONFLICT (id) DO UPDATE SET nama=EXCLUDED.nama, no_telepon=EXCLUDED.no_telepon""",
+                (a.get_id(), a.get_nama(), a.get_no_telepon()))
+        for p in petugas.get_daftar_peminjaman():
+            cur.execute(
+                """INSERT INTO peminjaman (id, id_anggota, id_buku, tanggal_pinjam, tanggal_kembali,
+                   status, jumlah_perpanjang) VALUES (?,?,?,?,?,?,?)
+                   ON CONFLICT (id) DO UPDATE SET tanggal_kembali=EXCLUDED.tanggal_kembali,
+                   status=EXCLUDED.status, jumlah_perpanjang=EXCLUDED.jumlah_perpanjang""",
+                (p.get_id(), p.get_anggota().get_id(), p.get_buku().get_id(),
+                 p.get_tanggal_pinjam().isoformat(), _iso(p.get_tanggal_kembali()), p.get_status(),
+                 p.get_jumlah_perpanjang()))
+        # hapus baris yang sudah dihapus petugas (riwayat peminjaman tidak pernah dihapus)
+        for tabel, ids in (("buku", [b.get_id() for b in petugas.get_daftar_buku()]),
+                           ("anggota", [a.get_id() for a in petugas.get_daftar_anggota()])):
+            cur.execute(f"SELECT id FROM {tabel}")
+            for (i,) in cur.fetchall():
+                if i not in ids:
+                    cur.execute(f"DELETE FROM {tabel} WHERE id = ?", (i,))

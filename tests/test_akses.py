@@ -1,4 +1,5 @@
 import unittest
+from tempfile import TemporaryDirectory
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -34,7 +35,8 @@ class TestAkses(unittest.TestCase):
         self.at.secrets["akses"] = ATURAN
         self.user = self.enterContext(patch.object(st, "user"))
         self.user.is_logged_in = True
-        self.enterContext(patch("database.ambil_url", return_value=None))
+        lokasi = Path(self.enterContext(TemporaryDirectory())) / "uji.sqlite3"
+        self.enterContext(patch("database.lokasi_database", return_value=lokasi))
 
     def buka(self, subjek):
         self.user.to_dict.return_value = klaim(subjek)
