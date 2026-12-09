@@ -1,5 +1,6 @@
+from pathlib import Path
 import html
-import sqlite3
+import psycopg
 
 import streamlit as st
 
@@ -17,49 +18,8 @@ st.set_page_config(page_title="Perpustakaan", page_icon="📚", layout="wide")
 WARNA_KATEGORI = {"Pemrograman": "#0F766E", "Basis Data": "#2F5D9B", "Jaringan": "#6D4C9F",
                   "Fiksi": "#B4532A", "Sains": "#4D7C0F", "Umum": "#64748B"}
 
-st.markdown("""
-<style>
-[data-testid="stMainBlockContainer"] {max-width: 1120px; padding-top: 4rem;}
-.judul-situs {font: 700 clamp(1.7rem, 4vw, 2.55rem)/1.1 Georgia, serif; color: #183c36; margin: 0;}
-.sub-situs {color: #445952; margin: .4rem 0 .7rem;}
-[data-testid="stMetric"] {background: #fff; border: 1px solid #dce4dc; border-radius: 10px; padding: .5rem .8rem;}
-.sampul {display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); align-items: center; gap: .9rem;}
-.sampul-art {background-color: var(--spine); width: 5.25rem; height: 7rem; border-radius: 2px 6px 6px 2px;
-    box-shadow: inset 4px 0 #0003, inset 6px 0 #ffffff55, 2px 3px 0 #d7d8cc;
-    background-image: repeating-radial-gradient(circle at 100% 100%, transparent 0 8px, #ffffff44 9px 10px, transparent 11px 17px);}
-.sampul-art.garis {background-image: repeating-linear-gradient(135deg, transparent 0 12px, #ffffff55 13px 15px, transparent 16px 24px);}
-.sampul-art.kotak {background-image: linear-gradient(90deg, #ffffff44 1px, transparent 1px), linear-gradient(#ffffff44 1px, transparent 1px);background-size: 15px 15px;}
-.sampul-art span {display: block; margin: .8rem .65rem; color: white; font: 700 1.25rem/1.1 Georgia, serif;}
-.sampul .j {font: 700 1.15rem/1.25 Georgia, serif; color: #203a35; overflow-wrap: anywhere;}
-.sampul .p {color: #42534f; overflow-wrap: anywhere;}
-.sampul .k {color: #4c5e58; font-size: .8rem; margin-top: .4rem;}
-@media (max-width: 640px) {
-  [data-testid="stMainBlockContainer"] {padding: 3.75rem 1rem 2rem;}
-  [data-testid="stHorizontalBlock"]:has(.sampul) {flex-direction: column;}
-  [data-testid="stHorizontalBlock"]:has(.sampul) > [data-testid="stColumn"] {width: 100%; flex: 1 1 auto; min-width: 0;}
-  .stTabs [role="tablist"] {gap: .25rem;}
-  .stTabs [role="tab"] {padding-inline: .45rem; min-height: 44px;}
-  [data-testid="stButton"] button {min-height: 44px;}
-  .sampul {grid-template-columns: 4.5rem minmax(0,1fr);}
-  .sampul-art {width: 4.5rem; height: 6rem;}
-}
-.buku {border-left: 6px solid var(--spine); padding: .15rem 0 .15rem .8rem; min-height: 5.2rem;}
-.buku .j {font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.08rem; line-height: 1.25; color: #1B2A41;}
-.buku .p {color: #5B6B82; font-size: .86rem; margin-top: .15rem;}
-.buku .k {color: var(--spine); font-size: .82rem; font-weight: 600; margin-top: .1rem;}
-.stok {font-size: .84rem; margin: .35rem 0 .1rem; color: #1B2A41;}
-.stok .titik {letter-spacing: 2px; color: #0F766E;}
-.stok.habis, .stok.habis .titik {color: #B91C1C;}
-.stok.tipis .titik {color: #B45309;}
-.bar {height: 8px; background: #E3E7ED; border-radius: 99px; overflow: hidden; margin: .5rem 0 .3rem;}
-.bar > div {height: 100%; border-radius: 99px;}
-.tempo {font-size: .88rem; font-weight: 600;}
-.ket {color: #5B6B82; font-size: .82rem;}
-.aman {color: #0F766E;} .dekat {color: #B45309;} .lewat {color: #B91C1C;}
-.stButton > button {border-radius: 8px; font-weight: 600;}
-.stTabs [data-baseweb="tab"] {font-weight: 600;}
-</style>
-""", unsafe_allow_html=True)
+st.markdown((Path(__file__).parent / "assets" / "tema.css").read_text(encoding="utf-8"),
+            unsafe_allow_html=True)
 
 
 def buat_petugas():
@@ -72,36 +32,41 @@ def init_data():
     petugas.tambah_buku(Buku("B001", "Pemrograman Python", "Andi", 3, "Pemrograman"))
     petugas.tambah_buku(Buku("B002", "Basis Data", "Siti", 2, "Basis Data"))
     petugas.tambah_buku(Buku("B003", "Struktur Data", "Budi", 1, "Pemrograman"))
-    petugas.tambah_anggota(Anggota("A001", "Akhmad", 81234567890))
-    petugas.tambah_anggota(Anggota("A002", "Irsyad", 81234567891))
+    petugas.tambah_anggota(Anggota("A001", "Nabil", 81234567890))
+    petugas.tambah_anggota(Anggota("A002", "Zaki", 81234567891))
     petugas.tambah_anggota(Anggota("A003", "Rizal", 81234567892))
     return petugas
 
 
 db = database.Database(database.lokasi_database())
+if not db.lokasi:
+    st.error("Isi DATABASE_URL di Secrets Streamlit untuk menyambungkan aplikasi ke Neon.")
+    st.stop()
 petugas = buat_petugas()
 try:
     akses.siapkan(db)
+    db.siapkan(init_data())
+    akses.pasang_akun_awal(db)
     akun = akses.sesi(db, st.session_state.get("kunci_login"))
     if akun is None:
-        st.title("Perpustakaan")
-        with st.form("login_lokal", clear_on_submit=True):
-            username = st.text_input("Username", max_chars=80)
-            password = st.text_input("Password", type="password", max_chars=256)
-            if st.form_submit_button("Masuk", type="primary"):
-                kunci = akses.masuk(db, username, password)
-                if kunci:
-                    st.session_state.kunci_login = kunci
-                    st.rerun()
-                st.error("Login gagal. Periksa username dan password, atau coba lagi sebentar.")
+        with st.container(key="login_shell"):
+            foto, formulir = st.columns([1.05, 1], vertical_alignment="center")
+            foto.markdown('<div class="foto"><h1>Perpustakaan Digital</h1></div>', unsafe_allow_html=True)
+            with formulir:
+                with st.form("login_lokal", clear_on_submit=True):
+                    st.subheader("Masuk ke akun")
+                    username = st.text_input("Username", max_chars=80)
+                    password = st.text_input("Password", type="password", max_chars=256)
+                    if st.form_submit_button("Masuk", type="primary", use_container_width=True):
+                        kunci = akses.masuk(db, username, password)
+                        if kunci:
+                            st.session_state.kunci_login = kunci
+                            st.rerun()
+                        st.error("Login gagal. Periksa username dan password, atau coba lagi sebentar.")
         st.stop()
-    if st.sidebar.button("Keluar"):
-        st.session_state.clear()
-        st.rerun()
-    db.siapkan(init_data())
     st.session_state.no_transaksi = db.muat(petugas)
-except (OSError, sqlite3.Error):
-    st.error("Penyimpanan internal tidak dapat dibuka. Hubungi pengelola.")
+except (OSError, psycopg.Error):
+    st.error("Database Neon belum dapat diakses. Hubungi pengelola.")
     st.stop()
 
 
@@ -111,13 +76,13 @@ def simpan():
     except database.KonflikData:
         st.warning("Sesi lain telah memperbarui data. Muat ulang halaman dan ulangi tindakan Anda.")
         st.stop()
-    except sqlite3.IntegrityError as e:
-        if str(e) == "anggota_masih_punya_akun":
+    except psycopg.IntegrityError as e:
+        if e.diag.constraint_name == "fk_akun_anggota":
             st.error("Cabut login anggota sebelum menghapus data anggotanya.")
         else:
             st.error("Perubahan gagal disimpan karena konflik data.")
         st.stop()
-    except (OSError, sqlite3.Error):
+    except (OSError, psycopg.Error):
         st.error("Perubahan gagal disimpan. Muat ulang halaman sebelum mencoba lagi.")
         st.stop()
 
@@ -198,11 +163,26 @@ def tabel_transaksi(daftar):
     ], use_container_width=True, hide_index=True)
 
 
-st.markdown('<h1 class="judul-situs">Perpustakaan</h1>'
-            f'<p class="sub-situs">{esc(akun.peran.capitalize())} · {esc(akun.id_lokal)}</p>',
+profil = petugas.cari_anggota(akun.id_lokal) if akun.peran == "anggota" else None
+judul = "Dasbor petugas" if akun.peran == "petugas" else "Ruang anggota"
+identitas = profil.get_nama() if profil else akun.id_lokal
+st.markdown(f'<header class="judul-panel"><h1>{judul}</h1><p>Perpustakaan Digital · {esc(identitas)}</p></header>',
             unsafe_allow_html=True)
-
-st.sidebar.text(f"{akun.peran.capitalize()} · {akun.id_lokal}")
+st.sidebar.header("Perpustakaan Digital")
+st.sidebar.caption(f"{akun.peran.capitalize()} · {akun.id_lokal}")
+with st.sidebar.expander("Ganti password"):
+    with st.form("ganti_sandi", clear_on_submit=True):
+        lama = st.text_input("Password saat ini", type="password", max_chars=256)
+        baru = st.text_input("Password baru", type="password", max_chars=256)
+        if st.form_submit_button("Simpan password"):
+            try:
+                st.session_state.kunci_login = akses.ganti_password(db, st.session_state.kunci_login, lama, baru)
+                st.success("Password berhasil diganti.")
+            except ValueError as e:
+                st.error(str(e))
+if st.sidebar.button("Keluar"):
+    st.session_state.clear()
+    st.rerun()
 with st.sidebar.expander("Aturan peminjaman"):
     st.write(f"- Maksimal {Anggota.BATAS_PINJAM} buku sekaligus\n"
              f"- Lama pinjam {Peminjaman.LAMA_PINJAM} hari\n"
@@ -217,9 +197,20 @@ if akun.peran == "petugas":
     m[2].metric("Sedang dipinjam", sum(p.get_status() == "Dipinjam" for p in semua))
     m[3].metric("Terlambat", sum(p.terlambat() for p in semua))
 
-    menu = st.tabs(["Buku", "Anggota", "Transaksi"])
-
+    menu = st.tabs(["Ringkasan", "Buku", "Anggota", "Transaksi"])
     with menu[0]:
+        st.subheader("Prioritas pengembalian")
+        aktif = sorted((p for p in semua if p.get_status() == "Dipinjam"), key=lambda p: p.get_jatuh_tempo())
+        if aktif:
+            tabel_transaksi(aktif[:5])
+        else:
+            st.info("Semua buku sudah kembali atau belum ada peminjaman.")
+        st.subheader("Transaksi terbaru")
+        tabel_transaksi(sorted(semua, key=lambda p: (p.get_tanggal_pinjam(), p.get_id()), reverse=True)[:5])
+
+
+    with menu[1]:
+        st.subheader("Koleksi buku")
         kartu_buku(petugas.get_daftar_buku())
         with st.expander("Tambah buku"):
             with st.form("form_tambah_buku", clear_on_submit=True):
@@ -266,7 +257,8 @@ if akun.peran == "petugas":
                     else:
                         st.error("Buku tidak bisa dihapus (masih dipinjam).")
 
-    with menu[1]:
+    with menu[2]:
+        st.subheader("Daftar anggota")
         st.dataframe([
             {"ID": a.get_id(), "Nama": a.get_nama(), "No Telepon": a.get_no_telepon(),
              "Sedang Dipinjam": f"{a.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}",
@@ -317,7 +309,7 @@ if akun.peran == "petugas":
                     else:
                         st.error("Anggota tidak bisa dihapus (masih punya pinjaman aktif).")
 
-    with menu[2]:
+    with menu[3]:
         tabel_transaksi(petugas.get_daftar_peminjaman())
 
 else:
@@ -327,9 +319,17 @@ else:
         st.stop()
     aktif = anggota.get_pinjaman_aktif()
 
+    m = st.columns(3)
+    m[0].metric("Sedang dipinjam", f"{anggota.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}")
+    m[1].metric("Sisa kuota", Anggota.BATAS_PINJAM - anggota.get_jumlah_pinjam())
+    m[2].metric("Estimasi denda", f"Rp{sum(p.denda_berjalan() for p in aktif):,}")
+    if anggota.punya_keterlambatan():
+        st.warning("Ada buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
+
     tab = st.tabs(["Katalog", "Pinjaman saya", "Riwayat"])
 
     with tab[0]:
+        st.subheader("Jelajahi koleksi")
         f1, f2 = st.columns([2, 1])
         kata = f1.text_input("Cari buku", placeholder="Judul atau nama penulis")
         kat = f2.selectbox("Kategori", ["Semua"] + sorted({b.get_kategori() for b in petugas.get_daftar_buku()}))
@@ -346,12 +346,6 @@ else:
         kartu_buku(hasil, tombol_pinjam)
 
     with tab[1]:
-        m = st.columns(3)
-        m[0].metric("Sedang dipinjam", f"{anggota.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}")
-        m[1].metric("Sisa kuota", Anggota.BATAS_PINJAM - anggota.get_jumlah_pinjam())
-        m[2].metric("Estimasi denda", f"Rp{sum(p.denda_berjalan() for p in aktif):,}")
-        if anggota.punya_keterlambatan():
-            st.warning("Ada buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
         if not aktif:
             st.info("Belum ada buku yang Anda pinjam. Buka Katalog untuk memilih buku.")
         for p in aktif:

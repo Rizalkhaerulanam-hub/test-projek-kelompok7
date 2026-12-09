@@ -11,25 +11,31 @@
 ---
 # 📚 Sistem Perpustakaan Digital
 
-https://perpustakaan-kelompok7.streamlit.app/
-
 ## UML Class Diagram
 
 ![UML Class Diagram](docs/uml/class-diagram.png)
 
-## Mengaktifkan login anggota dan petugas
+## Menyiapkan Neon dan akun petugas
 
-Jalankan perintah berikut dari folder proyek pada komputer atau server aplikasi.
+1. Dari panel **Connect** proyek Neon, salin connection string PostgreSQL untuk database dan role aplikasi. Gunakan role yang dapat membuat tabel di skema aplikasi. Gunakan database khusus proyek ini. Pertahankan parameter TLS pada URL dari Neon.
+2. Di komputer Anda, buka folder yang berisi app.py. Salin `.streamlit/secrets.toml.example` menjadi `.streamlit/secrets.toml`, lalu ganti contoh DATABASE_URL dengan URL asli. Sebagai alternatif, atur variabel lingkungan DATABASE_URL. Variabel lingkungan diprioritaskan.
+3. Pasang dependensi dengan `python -m pip install -r requirements.txt`, lalu jalankan `python -m streamlit run app.py` untuk uji lokal. Saat aplikasi pertama kali tersambung, tabel dan akun awal dibuat otomatis. Langkah yang sama berjalan pada deployment Streamlit Cloud.
 
-1. Pasang dependensi dengan `python -m pip install -r requirements.txt`.
-2. Buat akun petugas pertama dengan `python akses.py rina P001`. Ganti rina dan P001 sesuai identitas petugas. Ketik password minimal 12 karakter saat diminta, lalu ulangi. Untuk petugas tambahan, gunakan username dan ID lain.
-3. Jalankan `python -m streamlit run app.py`, lalu masuk dengan username dan password tadi.
-4. Di tab **Anggota**, tambahkan data anggota jika perlu. Buka **Kelola login anggota**, pilih anggota, isi username dan password, lalu klik **Buat akun anggota**. Bagikan kredensial secara pribadi. Untuk mengganti kredensial anggota, cabut login lama dan buat akun kembali untuk ID anggota yang sama.
+### Akun awal
 
-Jika memperbarui instalasi lama, gunakan kembali berkas database perpustakaan yang sama. Jalankan perintah pembuatan akun dan aplikasi dengan lokasi database yang sama. Akun login lokal perlu dibuat untuk setiap pengguna lama. Username tidak membedakan huruf besar/kecil. Lima percobaan gagal mengunci login akun selama satu menit. Gunakan HTTPS jika aplikasi diakses lewat jaringan publik.
+Username admin memperoleh akses petugas. Username nabil, zaki, dan rizal memperoleh akses anggota untuk A001, A002, dan A003. Password awal diberikan bersama paket. Sebelum menggunakan data sungguhan, masuk ke masing-masing akun dan pilih **Ganti password** di sidebar. Pemasangan berjalan sekali per database. Akun yang dicabut atau password yang diganti tidak dipulihkan saat aplikasi dimulai ulang. Pada database yang sudah digunakan, akun dan profil yang berbenturan dipertahankan. Petugas dapat mengatur akses anggota melalui tab **Anggota**.
 
-## Penyimpanan internal
+## Deploy di Streamlit Community Cloud
 
-Buku, anggota, dan transaksi tersimpan di `data/perpustakaan.sqlite3` pada komputer atau server yang menjalankan aplikasi. Folder dan database dibuat otomatis pada penggunaan pertama setelah login. Database baru diisi dengan data contoh. Seluruh sesi pada instalasi yang sama menggunakan berkas yang sama.
+1. Unggah isi proyek ke GitHub dengan app.py, requirements.txt, models/, tests/ dan .streamlit/config.toml pada posisi seperti dalam paket. Simpan hanya contoh konfigurasi rahasia di GitHub. File secrets.toml asli dan database lokal harus tetap di luar repositori.
+2. Di Streamlit Community Cloud, pilih **Create app**, repositori, branch yang dipakai, dan **Main file path** `app.py`.
+3. Di **Advanced settings → Secrets**, masukkan DATABASE_URL dengan format yang sama seperti pada contoh. Gunakan URL untuk database perpustakaan. Pilih Python 3.12 lalu klik **Deploy**.
+4. Setelah aplikasi terbuka, masuk sebagai petugas. Untuk memperbarui deployment lama, arahkan ke branch dan file yang benar lalu perbarui Secrets.
 
-Gunakan direktori yang dapat ditulis dan tetap tersedia setelah restart atau deployment. Jika memakai container, pasang volume lokal persisten pada direktori data. Untuk memilih berkas lain, atur variabel lingkungan `PERPUSTAKAAN_DB_PATH` ke lokasi absolut berkas SQLite sebelum menjalankan aplikasi. Untuk mencadangkan, hentikan aplikasi lalu salin direktori data. Akun login disimpan di berkas SQLite yang sama. Data pada layanan lama memerlukan migrasi terpisah jika ingin digunakan kembali.
+Data buku, anggota, akun login, dan transaksi tersimpan di Neon. Login memakai username/password aplikasi. Data SQLite dari versi sebelumnya memerlukan migrasi terpisah sebelum dapat digunakan di Neon.
+
+## Pengujian
+
+Jalankan `python -m unittest discover -q`. Untuk menjalankan juga tes akses dan penyimpanan, tetapkan TEST_DATABASE_URL ke koneksi PostgreSQL langsung khusus pengujian. Tes membuat dan menghapus skema sementara pada database itu.
+
+Foto rak buku pada portal dan dasbor bersumber dari [Unsplash](https://images.unsplash.com/photo-1507842217343-583bb7270b66). Foto disertakan dalam folder static.

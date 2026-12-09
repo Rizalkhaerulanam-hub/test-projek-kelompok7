@@ -1,4 +1,4 @@
-from tempfile import TemporaryDirectory
+from tests.postgres import database_uji
 from pathlib import Path
 import unittest
 
@@ -17,7 +17,7 @@ class TestDatabase(unittest.TestCase):
         contoh = petugas_baru()
         contoh.tambah_buku(Buku("B001", "Python", "Andi", 3, "Pemrograman"))
         contoh.tambah_anggota(Anggota("A001", "Budi", 81234567890))
-        self.lokasi = Path(self.enterContext(TemporaryDirectory())) / "perpustakaan.sqlite3"
+        self.lokasi = database_uji(self)
         self.db = Database(self.lokasi)
         self.db.siapkan(contoh)
 

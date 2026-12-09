@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tests.postgres import database_uji
 from unittest.mock import patch
 from contextlib import closing
 
@@ -13,7 +13,7 @@ APP = Path(__file__).resolve().parents[1] / "app.py"
 
 class TestAkses(unittest.TestCase):
     def setUp(self):
-        lokasi = Path(self.enterContext(TemporaryDirectory())) / "uji.sqlite3"
+        lokasi = database_uji(self)
         self.enterContext(patch("database.lokasi_database", return_value=lokasi))
         self.db = database.Database(lokasi)
         akses.siapkan(self.db)
@@ -32,7 +32,7 @@ class TestAkses(unittest.TestCase):
         return [t.label for t in self.at.tabs]
 
     def test_petugas_dan_logout(self):
-        self.assertEqual(self.masuk("Rina", self.sandi), ["Buku", "Anggota", "Transaksi"])
+        self.assertEqual(self.masuk("Rina", self.sandi), ["Ringkasan", "Buku", "Anggota", "Transaksi"])
         self.klik("Keluar")
         self.assertEqual(len(self.at.tabs), 0)
 
@@ -42,6 +42,8 @@ class TestAkses(unittest.TestCase):
 
     def test_pembuatan_akun_dan_pemisahan_anggota(self):
         self.masuk("rina", self.sandi)
+        akses.cabut_anggota(self.db, "A001")
+        akses.cabut_anggota(self.db, "A002")
         next(w for w in self.at.text_input if w.label == "Username anggota").input("anggota1")
         next(w for w in self.at.text_input if w.label == "Password anggota").input(self.sandi)
         self.klik("Buat akun anggota")
