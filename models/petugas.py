@@ -7,7 +7,7 @@ class Petugas(Pengguna):
     (objek dibuat di luar lalu dimasukkan ke daftar milik Petugas).
     """
 
-    def __init__(self, id_pengguna, nama, no_telepon, username, password):
+    def __init__(self, id_pengguna, nama, no_telepon, username=None, password=None):
         super().__init__(id_pengguna, nama, no_telepon)
         self.__username = username
         self.__password = password
@@ -16,7 +16,7 @@ class Petugas(Pengguna):
         self.__daftar_peminjaman = []
 
     def login(self, username, password):
-        return username == self.__username and password == self.__password
+        return self.__password is not None and username == self.__username and password == self.__password
 
     def get_daftar_buku(self):
         return list(self.__daftar_buku)

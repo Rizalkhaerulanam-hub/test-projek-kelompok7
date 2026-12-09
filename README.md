@@ -9,7 +9,39 @@
 3. Rizal Khaerul Anam (60225028)
 
 ---
+# 📚 Sistem Perpustakaan Digital
+
+https://perpustakaan-kelompok7.streamlit.app/
 
 ## UML Class Diagram
 
 ![UML Class Diagram](docs/uml/class-diagram.png)
+
+## Mengaktifkan login anggota dan petugas
+
+Aplikasi memakai OpenID Connect (OIDC). Setiap orang masuk dengan akun penyedia identitasnya. Pengelola menetapkan peran di konfigurasi server. Untuk anggota, ID lokal harus sama persis dengan ID pada daftar anggota perpustakaan.
+
+1. Daftarkan aplikasi web pada penyedia OIDC. Daftarkan callback `http://localhost:8501/oauth2callback` untuk lokal, atau URL HTTPS aplikasi diikuti `/oauth2callback` untuk deployment.
+2. Tambahkan konfigurasi berikut ke `.streamlit/secrets.toml` atau panel Secrets Streamlit. Pertahankan pengaturan DATABASE_URL yang sudah ada di tingkat teratas. Ganti seluruh nilai contoh dengan nilai milik instalasi Anda. Buat cookie_secret acak, misalnya dengan `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+3. Ambil issuer dan subjek akun dari penyedia identitas. Issuer harus sama persis dengan klaim `iss`, dan kunci setiap entri akun harus berupa nilai `sub` untuk aplikasi ini. Berikan satu ID per orang. Akses anggota baru aktif setelah data anggotanya tersedia. Untuk mencabut akses, hapus entri akun dan muat ulang konfigurasi. Cabut pemetaan lama sebelum menghapus anggota atau memakai kembali ID.
+4. Jalankan `python -m pip install -r requirements.txt`, lalu `python -m streamlit run app.py`. Gunakan tombol **Masuk**. Konfigurasi sebenarnya harus tetap privat.
+
+```toml
+[auth]
+redirect_uri = "http://localhost:8501/oauth2callback"
+cookie_secret = "GANTI_DENGAN_NILAI_ACAK"
+client_id = "CLIENT_ID"
+client_secret = "CLIENT_SECRET"
+server_metadata_url = "https://id.example.org/.well-known/openid-configuration"
+
+[akses]
+issuer = "https://id.example.org"
+
+[akses.akun."SUBJEK_ANGGOTA"]
+peran = "anggota"
+id = "A001"
+
+[akses.akun."SUBJEK_PETUGAS"]
+peran = "petugas"
+id = "P001"
+```

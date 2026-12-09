@@ -3,6 +3,7 @@ import html
 import streamlit as st
 
 import database
+from akses import cari_akses
 from models.anggota import Anggota
 from models.buku import Buku
 from models.peminjaman import Peminjaman
@@ -44,7 +45,7 @@ html, body, [class*="css"] {font-family: 'Plus Jakarta Sans', sans-serif;}
 
 
 def buat_petugas():
-    return Petugas("P001", "Rina Petugas", 82233445566, "admin", "admin123")
+    return Petugas("koleksi", "Data perpustakaan", 0)
 
 
 def init_data():
@@ -79,6 +80,32 @@ def dengan_db(aksi):
         return aksi(get_db())
 
 
+# Periksa identitas sebelum memuat data dan sebelum memproses setiap aksi UI.
+try:
+    pengaturan_login = st.secrets.get("auth", {})
+    aturan_akses = st.secrets.get("akses", {})
+except FileNotFoundError:
+    pengaturan_login = aturan_akses = {}
+
+if not pengaturan_login or not aturan_akses:
+    st.error("Login belum dikonfigurasi. Hubungi pengelola perpustakaan.")
+    st.stop()
+
+if not st.user.is_logged_in:
+    st.title("Perpustakaan")
+    if st.button("Masuk", type="primary"):
+        st.login()
+    st.stop()
+
+if st.sidebar.button("Keluar"):
+    st.logout()
+    st.stop()
+
+akun = cari_akses(st.user.to_dict(), aturan_akses)
+if akun is None:
+    st.error("Akses ditolak. Jika sesi kedaluwarsa, keluar dan masuk kembali.")
+    st.stop()
+
 try:
     db_aktif = get_db() is not None
 except Exception as e:
@@ -89,11 +116,9 @@ if db_aktif:
     petugas = buat_petugas()
     st.session_state.no_transaksi = dengan_db(lambda db: db.muat(petugas))
     st.session_state.petugas = petugas
-    st.session_state.setdefault("login", False)
 else:
     if "petugas" not in st.session_state:
         st.session_state.petugas = init_data()
-        st.session_state.login = False
         st.session_state.no_transaksi = 0
     st.sidebar.warning("DATABASE_URL belum diatur. Data hanya tersimpan sementara.")
 
@@ -181,191 +206,172 @@ st.markdown('<p class="judul-situs">Perpustakaan</p>'
             '<p class="sub-situs">Cari buku, pinjam, perpanjang, dan kembalikan di satu tempat.</p>',
             unsafe_allow_html=True)
 
-peran = st.sidebar.radio("Masuk sebagai", ["Anggota", "Petugas"])
+st.sidebar.text(f"{akun.peran.capitalize()} · {akun.id_lokal}")
 with st.sidebar.expander("Aturan peminjaman"):
     st.write(f"- Maksimal {Anggota.BATAS_PINJAM} buku sekaligus\n"
              f"- Lama pinjam {Peminjaman.LAMA_PINJAM} hari\n"
              f"- Perpanjang {Peminjaman.BATAS_PERPANJANG} kali (+{Peminjaman.LAMA_PERPANJANG} hari)\n"
              f"- Denda Rp{Peminjaman.DENDA_PER_HARI:,} per hari terlambat")
 
-if peran == "Petugas":
-    if not st.session_state.login:
-        _, tengah, _ = st.columns([1, 2, 1])
-        with tengah.form("form_login", border=True):
-            st.subheader("Login petugas")
-            username = st.text_input("Username")
-            password = st.text_input("Password", type="password")
-            st.caption("Contoh akun: admin / admin123")
-            if st.form_submit_button("Masuk", type="primary", use_container_width=True):
-                if petugas.login(username, password):
-                    st.session_state.login = True
-                    st.rerun()
-                else:
-                    st.error("Username atau password salah.")
-    else:
-        if st.sidebar.button("Logout", use_container_width=True):
-            st.session_state.login = False
-            st.rerun()
+if akun.peran == "petugas":
+    semua = petugas.get_daftar_peminjaman()
+    m = st.columns(4)
+    m[0].metric("Judul buku", len(petugas.get_daftar_buku()))
+    m[1].metric("Anggota", len(petugas.get_daftar_anggota()))
+    m[2].metric("Sedang dipinjam", sum(p.get_status() == "Dipinjam" for p in semua))
+    m[3].metric("Terlambat", sum(p.terlambat() for p in semua))
 
-        semua = petugas.get_daftar_peminjaman()
-        m = st.columns(4)
-        m[0].metric("Judul buku", len(petugas.get_daftar_buku()))
-        m[1].metric("Anggota", len(petugas.get_daftar_anggota()))
-        m[2].metric("Sedang dipinjam", sum(p.get_status() == "Dipinjam" for p in semua))
-        m[3].metric("Terlambat", sum(p.terlambat() for p in semua))
+    menu = st.tabs(["Buku", "Anggota", "Transaksi"])
 
-        menu = st.tabs(["Buku", "Anggota", "Transaksi"])
+    with menu[0]:
+        kartu_buku(petugas.get_daftar_buku())
+        with st.expander("Tambah buku"):
+            with st.form("form_tambah_buku", clear_on_submit=True):
+                c1, c2 = st.columns(2)
+                id_b = c1.text_input("ID Buku")
+                judul = c2.text_input("Judul")
+                penulis = c1.text_input("Penulis")
+                kategori = c2.selectbox("Kategori", KATEGORI)
+                stok = st.number_input("Stok", min_value=0, step=1)
+                if st.form_submit_button("Tambah Buku", type="primary"):
+                    if not (id_b.strip() and judul.strip() and penulis.strip()):
+                        st.warning("ID, judul, dan penulis tidak boleh kosong.")
+                    elif petugas.tambah_buku(Buku(id_b.strip(), judul.strip(), penulis.strip(),
+                                                  int(stok), kategori)):
+                        simpan()
+                        st.toast("Buku berhasil ditambahkan.", icon="✅")
+                        st.rerun()
+                    else:
+                        st.error("ID buku sudah terdaftar.")
 
-        with menu[0]:
-            kartu_buku(petugas.get_daftar_buku())
-            with st.expander("Tambah buku"):
-                with st.form("form_tambah_buku", clear_on_submit=True):
-                    c1, c2 = st.columns(2)
-                    id_b = c1.text_input("ID Buku")
-                    judul = c2.text_input("Judul")
-                    penulis = c1.text_input("Penulis")
-                    kategori = c2.selectbox("Kategori", KATEGORI)
-                    stok = st.number_input("Stok", min_value=0, step=1)
-                    if st.form_submit_button("Tambah Buku", type="primary"):
-                        if not (id_b.strip() and judul.strip() and penulis.strip()):
-                            st.warning("ID, judul, dan penulis tidak boleh kosong.")
-                        elif petugas.tambah_buku(Buku(id_b.strip(), judul.strip(), penulis.strip(),
-                                                      int(stok), kategori)):
-                            simpan()
-                            st.toast("Buku berhasil ditambahkan.", icon="✅")
-                            st.rerun()
-                        else:
-                            st.error("ID buku sudah terdaftar.")
+        daftar = petugas.get_daftar_buku()
+        if daftar:
+            with st.expander("Ubah atau hapus buku"):
+                pilih = st.selectbox("Pilih buku", [b.get_id() for b in daftar], key="ub_pilih",
+                                     format_func=lambda i: f"{i} - {petugas.cari_buku(i).get_judul()}")
+                buku = petugas.cari_buku(pilih)
+                judul_u = st.text_input("Judul", buku.get_judul(), key=f"ub_judul_{pilih}")
+                penulis_u = st.text_input("Penulis", buku.get_penulis(), key=f"ub_penulis_{pilih}")
+                stok_u = st.number_input("Stok", min_value=0, step=1, value=buku.get_stok(),
+                                         key=f"ub_stok_{pilih}")
+                kiri, kanan = st.columns(2)
+                if kiri.button("Simpan Perubahan", type="primary", use_container_width=True):
+                    if petugas.ubah_buku(pilih, judul_u.strip(), penulis_u.strip(), int(stok_u)):
+                        simpan()
+                        st.toast("Data buku diubah.", icon="✅")
+                        st.rerun()
+                    else:
+                        st.error("Gagal mengubah buku.")
+                if kanan.button("Hapus Buku", use_container_width=True):
+                    if petugas.hapus_buku(pilih):
+                        simpan()
+                        st.toast("Buku dihapus.", icon="🗑️")
+                        st.rerun()
+                    else:
+                        st.error("Buku tidak bisa dihapus (masih dipinjam).")
 
-            daftar = petugas.get_daftar_buku()
-            if daftar:
-                with st.expander("Ubah atau hapus buku"):
-                    pilih = st.selectbox("Pilih buku", [b.get_id() for b in daftar], key="ub_pilih",
-                                         format_func=lambda i: f"{i} - {petugas.cari_buku(i).get_judul()}")
-                    buku = petugas.cari_buku(pilih)
-                    judul_u = st.text_input("Judul", buku.get_judul(), key=f"ub_judul_{pilih}")
-                    penulis_u = st.text_input("Penulis", buku.get_penulis(), key=f"ub_penulis_{pilih}")
-                    stok_u = st.number_input("Stok", min_value=0, step=1, value=buku.get_stok(),
-                                             key=f"ub_stok_{pilih}")
-                    kiri, kanan = st.columns(2)
-                    if kiri.button("Simpan Perubahan", type="primary", use_container_width=True):
-                        if petugas.ubah_buku(pilih, judul_u.strip(), penulis_u.strip(), int(stok_u)):
-                            simpan()
-                            st.toast("Data buku diubah.", icon="✅")
-                            st.rerun()
-                        else:
-                            st.error("Gagal mengubah buku.")
-                    if kanan.button("Hapus Buku", use_container_width=True):
-                        if petugas.hapus_buku(pilih):
-                            simpan()
-                            st.toast("Buku dihapus.", icon="🗑️")
-                            st.rerun()
-                        else:
-                            st.error("Buku tidak bisa dihapus (masih dipinjam).")
+    with menu[1]:
+        st.dataframe([
+            {"ID": a.get_id(), "Nama": a.get_nama(), "No Telepon": a.get_no_telepon(),
+             "Sedang Dipinjam": f"{a.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}",
+             "Status": "Ada keterlambatan" if a.punya_keterlambatan() else "Baik"}
+            for a in petugas.get_daftar_anggota()
+        ], use_container_width=True, hide_index=True)
+        with st.expander("Tambah anggota"):
+            with st.form("form_tambah_anggota", clear_on_submit=True):
+                id_a = st.text_input("ID Anggota")
+                nama = st.text_input("Nama")
+                telp = st.number_input("No Telepon", min_value=0, step=1)
+                if st.form_submit_button("Tambah Anggota", type="primary"):
+                    if not (id_a.strip() and nama.strip()):
+                        st.warning("ID dan nama tidak boleh kosong.")
+                    elif petugas.tambah_anggota(Anggota(id_a.strip(), nama.strip(), int(telp))):
+                        simpan()
+                        st.toast("Anggota berhasil ditambahkan.", icon="✅")
+                        st.rerun()
+                    else:
+                        st.error("ID anggota sudah terdaftar.")
+        daftar_a = petugas.get_daftar_anggota()
+        if daftar_a:
+            with st.expander("Hapus anggota"):
+                hapus_id = st.selectbox("Pilih anggota", [a.get_id() for a in daftar_a], key="ha_pilih",
+                                        format_func=lambda i: f"{i} - {petugas.cari_anggota(i).get_nama()}")
+                if st.button("Hapus Anggota"):
+                    if any(a.get("id") == hapus_id and a.get("peran") == "anggota"
+                           for a in aturan_akses["akun"].values()):
+                        st.warning("Cabut akses login anggota ini sebelum menghapus datanya.")
+                    elif petugas.hapus_anggota(hapus_id):
+                        simpan()
+                        st.toast("Anggota dihapus.", icon="🗑️")
+                        st.rerun()
+                    else:
+                        st.error("Anggota tidak bisa dihapus (masih punya pinjaman aktif).")
 
-        with menu[1]:
-            st.dataframe([
-                {"ID": a.get_id(), "Nama": a.get_nama(), "No Telepon": a.get_no_telepon(),
-                 "Sedang Dipinjam": f"{a.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}",
-                 "Status": "Ada keterlambatan" if a.punya_keterlambatan() else "Baik"}
-                for a in petugas.get_daftar_anggota()
-            ], use_container_width=True, hide_index=True)
-            with st.expander("Tambah anggota"):
-                with st.form("form_tambah_anggota", clear_on_submit=True):
-                    id_a = st.text_input("ID Anggota")
-                    nama = st.text_input("Nama")
-                    telp = st.number_input("No Telepon", min_value=0, step=1)
-                    if st.form_submit_button("Tambah Anggota", type="primary"):
-                        if not (id_a.strip() and nama.strip()):
-                            st.warning("ID dan nama tidak boleh kosong.")
-                        elif petugas.tambah_anggota(Anggota(id_a.strip(), nama.strip(), int(telp))):
-                            simpan()
-                            st.toast("Anggota berhasil ditambahkan.", icon="✅")
-                            st.rerun()
-                        else:
-                            st.error("ID anggota sudah terdaftar.")
-            daftar_a = petugas.get_daftar_anggota()
-            if daftar_a:
-                with st.expander("Hapus anggota"):
-                    hapus_id = st.selectbox("Pilih anggota", [a.get_id() for a in daftar_a], key="ha_pilih",
-                                            format_func=lambda i: f"{i} - {petugas.cari_anggota(i).get_nama()}")
-                    if st.button("Hapus Anggota"):
-                        if petugas.hapus_anggota(hapus_id):
-                            simpan()
-                            st.toast("Anggota dihapus.", icon="🗑️")
-                            st.rerun()
-                        else:
-                            st.error("Anggota tidak bisa dihapus (masih punya pinjaman aktif).")
-
-        with menu[2]:
-            tabel_transaksi(petugas.get_daftar_peminjaman())
+    with menu[2]:
+        tabel_transaksi(petugas.get_daftar_peminjaman())
 
 else:
-    daftar_a = petugas.get_daftar_anggota()
-    if not daftar_a:
-        st.info("Belum ada anggota terdaftar. Minta petugas menambahkannya.")
-    else:
-        id_anggota = st.sidebar.selectbox(
-            "Anggota", [a.get_id() for a in daftar_a],
-            format_func=lambda i: f"{i} - {petugas.cari_anggota(i).get_nama()}")
-        anggota = petugas.cari_anggota(id_anggota)
-        aktif = anggota.get_pinjaman_aktif()
+    anggota = petugas.cari_anggota(akun.id_lokal)
+    if anggota is None:
+        st.error("Data anggota untuk akun ini belum tersedia. Hubungi petugas.")
+        st.stop()
+    aktif = anggota.get_pinjaman_aktif()
 
-        st.subheader(f"Halo, {anggota.get_nama()}")
-        m = st.columns(3)
-        m[0].metric("Sedang dipinjam", f"{anggota.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}")
-        m[1].metric("Sisa kuota", Anggota.BATAS_PINJAM - anggota.get_jumlah_pinjam())
-        m[2].metric("Estimasi denda", f"Rp{sum(p.denda_berjalan() for p in aktif):,}")
-        if anggota.punya_keterlambatan():
-            st.warning("Ada buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
+    st.subheader(f"Halo, {anggota.get_nama()}")
+    m = st.columns(3)
+    m[0].metric("Sedang dipinjam", f"{anggota.get_jumlah_pinjam()}/{Anggota.BATAS_PINJAM}")
+    m[1].metric("Sisa kuota", Anggota.BATAS_PINJAM - anggota.get_jumlah_pinjam())
+    m[2].metric("Estimasi denda", f"Rp{sum(p.denda_berjalan() for p in aktif):,}")
+    if anggota.punya_keterlambatan():
+        st.warning("Ada buku yang terlambat. Kembalikan dulu sebelum meminjam lagi.")
 
-        tab = st.tabs(["Katalog", "Pinjaman saya", "Riwayat"])
+    tab = st.tabs(["Katalog", "Pinjaman saya", "Riwayat"])
 
-        with tab[0]:
-            f1, f2 = st.columns([2, 1])
-            kata = f1.text_input("Cari buku", placeholder="Judul atau nama penulis")
-            kat = f2.selectbox("Kategori", ["Semua"] + sorted({b.get_kategori() for b in petugas.get_daftar_buku()}))
-            hasil = [b for b in anggota.cari_buku(petugas.get_daftar_buku(), kata)
-                     if kat == "Semua" or b.get_kategori() == kat]
+    with tab[0]:
+        f1, f2 = st.columns([2, 1])
+        kata = f1.text_input("Cari buku", placeholder="Judul atau nama penulis")
+        kat = f2.selectbox("Kategori", ["Semua"] + sorted({b.get_kategori() for b in petugas.get_daftar_buku()}))
+        hasil = [b for b in anggota.cari_buku(petugas.get_daftar_buku(), kata)
+                 if kat == "Semua" or b.get_kategori() == kat]
 
-            def tombol_pinjam(b):
-                if st.button("Pinjam", key=f"pinjam_{b.get_id()}", type="primary",
-                             disabled=not b.tersedia(), use_container_width=True):
-                    pinjam(anggota, b)
+        def tombol_pinjam(b):
+            if st.button("Pinjam", key=f"pinjam_{b.get_id()}", type="primary",
+                         disabled=not b.tersedia(), use_container_width=True):
+                pinjam(anggota, b)
 
-            kartu_buku(hasil, tombol_pinjam)
+        kartu_buku(hasil, tombol_pinjam)
 
-        with tab[1]:
-            if not aktif:
-                st.info("Belum ada buku yang Anda pinjam. Buka Katalog untuk memilih buku.")
-            for p in aktif:
-                with st.container(border=True):
-                    kiri, tengah, kanan = st.columns([3, 3, 2])
-                    warna = WARNA_KATEGORI.get(p.get_buku().get_kategori(), WARNA_KATEGORI["Umum"])
-                    kiri.markdown(f'<div class="buku" style="--spine:{warna}"><div class="j">'
-                                  f'{esc(p.get_buku().get_judul())}</div><div class="p">'
-                                  f'{esc(p.get_buku().get_penulis())}</div><div class="k">'
-                                  f'Transaksi {p.get_id()}</div></div>', unsafe_allow_html=True)
-                    tengah.markdown(progres_pinjam(p), unsafe_allow_html=True)
-                    with kanan:
-                        if st.button("Perpanjang", key=f"pj_{p.get_id()}", disabled=not p.bisa_diperpanjang(),
-                                     use_container_width=True):
-                            try:
-                                baru = anggota.perpanjang_buku(p)
-                                simpan()
-                                st.toast(f"Diperpanjang sampai {baru:%d %b %Y}.", icon="🔁")
-                                st.rerun()
-                            except ValueError as e:
-                                st.error(str(e))
-                        if st.button("Kembalikan", key=f"kb_{p.get_id()}", type="primary",
-                                     use_container_width=True):
-                            denda = anggota.kembalikan_buku(p)
+    with tab[1]:
+        if not aktif:
+            st.info("Belum ada buku yang Anda pinjam. Buka Katalog untuk memilih buku.")
+        for p in aktif:
+            with st.container(border=True):
+                kiri, tengah, kanan = st.columns([3, 3, 2])
+                warna = WARNA_KATEGORI.get(p.get_buku().get_kategori(), WARNA_KATEGORI["Umum"])
+                kiri.markdown(f'<div class="buku" style="--spine:{warna}"><div class="j">'
+                              f'{esc(p.get_buku().get_judul())}</div><div class="p">'
+                              f'{esc(p.get_buku().get_penulis())}</div><div class="k">'
+                              f'Transaksi {p.get_id()}</div></div>', unsafe_allow_html=True)
+                tengah.markdown(progres_pinjam(p), unsafe_allow_html=True)
+                with kanan:
+                    if st.button("Perpanjang", key=f"pj_{p.get_id()}", disabled=not p.bisa_diperpanjang(),
+                                 use_container_width=True):
+                        try:
+                            baru = anggota.perpanjang_buku(p)
                             simpan()
-                            st.session_state.pesan = (f"Dikembalikan. Denda keterlambatan Rp{denda:,}." if denda
-                                                      else "Dikembalikan tepat waktu. Terima kasih!")
+                            st.toast(f"Diperpanjang sampai {baru:%d %b %Y}.", icon="🔁")
                             st.rerun()
-            if st.session_state.get("pesan"):
-                st.success(st.session_state.pop("pesan"))
+                        except ValueError as e:
+                            st.error(str(e))
+                    if st.button("Kembalikan", key=f"kb_{p.get_id()}", type="primary",
+                                 use_container_width=True):
+                        denda = anggota.kembalikan_buku(p)
+                        simpan()
+                        st.session_state.pesan = (f"Dikembalikan. Denda keterlambatan Rp{denda:,}." if denda
+                                                  else "Dikembalikan tepat waktu. Terima kasih!")
+                        st.rerun()
+        if st.session_state.get("pesan"):
+            st.success(st.session_state.pop("pesan"))
 
-        with tab[2]:
-            tabel_transaksi([p for p in petugas.get_daftar_peminjaman() if p.get_anggota() is anggota])
+    with tab[2]:
+        tabel_transaksi([p for p in petugas.get_daftar_peminjaman() if p.get_anggota() is anggota])
