@@ -99,6 +99,34 @@ def buat(db, peran, id_lokal, username, password):
             raise ValueError("Username atau identitas ini sudah memiliki akun.") from exc
 
 
+def daftar_anggota(db, nama, telepon, username, password):
+    nama = nama.strip()
+    username = username.strip().casefold()
+    telepon = telepon.strip()
+    if not 1 <= len(nama) <= 100 or not 1 <= len(username) <= 80:
+        raise ValueError("Isi nama lengkap dan username.")
+    if not (telepon.isascii() and telepon.isdigit() and 8 <= len(telepon) <= 15):
+        raise ValueError("Isi nomor telepon dengan 8–15 angka.")
+    if not 12 <= len(password) <= 256:
+        raise ValueError("Gunakan password sepanjang 12 sampai 256 karakter.")
+    identitas = "A-" + secrets.token_hex(8).upper()
+    kunci = secrets.token_hex(32)
+    garam = secrets.token_bytes(16)
+    sandi = hashlib.pbkdf2_hmac("sha256", password.encode(), garam, 600000)
+    try:
+        with db.sambung() as con:
+            # Selaraskan dengan penyimpanan koleksi oleh petugas.
+            con.execute("UPDATE versi SET revisi=revisi+1 WHERE id=1")
+            con.execute("INSERT INTO anggota (id,nama,no_telepon) VALUES (%s,%s,%s)",
+                        (identitas, nama, int(telepon)))
+            con.execute("""INSERT INTO akun(kunci,username,peran,id_lokal,garam,sandi)
+                        VALUES (%s,%s,'anggota',%s,%s,%s)""",
+                        (kunci, username, identitas, garam, sandi))
+    except psycopg.errors.UniqueViolation as exc:
+        raise ValueError("Pendaftaran gagal. Coba username lain.") from exc
+    return kunci
+
+
 def masuk(db, username, password):
     if len(password) > 256:
         return None

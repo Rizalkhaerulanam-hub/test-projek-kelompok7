@@ -39,3 +39,11 @@ Data buku, anggota, akun login, dan transaksi tersimpan di Neon. Login memakai u
 Jalankan `python -m unittest discover -q`. Untuk menjalankan juga tes akses dan penyimpanan, tetapkan TEST_DATABASE_URL ke koneksi PostgreSQL langsung khusus pengujian. Tes membuat dan menghapus skema sementara pada database itu.
 
 Foto rak buku pada portal dan dasbor bersumber dari [Unsplash](https://images.unsplash.com/photo-1507842217343-583bb7270b66). Foto disertakan dalam folder static.
+
+### Pendaftaran mandiri
+
+Pilih **Buat akun anggota** di halaman masuk. Isi nama, nomor telepon, username, dan password minimal 12 karakter. Setelah pendaftaran berhasil, aplikasi membuka ruang anggota. ID anggota dibuat otomatis. Akun petugas dikelola secara terpisah.
+
+Foto pada halaman akses: [koleksi buku, Unsplash](https://images.unsplash.com/photo-1521587760476-6c12a4b040da).
+
+Pada halaman masuk, pilih **Petugas** untuk username admin atau **Anggota** untuk akun anggota, kemudian isi username dan password.

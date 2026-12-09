@@ -40,4 +40,75 @@ button[kind]{border-radius:9px}
 [data-testid="stHorizontalBlock"]:has(.sampul){flex-direction:column}[data-testid="stHorizontalBlock"]:has(.sampul)>[data-testid="stColumn"]{width:100%;min-width:0}
 button[kind]{min-height:44px}
 }
+/* Ruang kerja perpustakaan */
+[data-testid="stAppViewContainer"]:has(.portal-top),[data-testid="stMain"]:has(.portal-top){background:#eef3f9}
+[data-testid="stMainBlockContainer"]:has(.portal-top){max-width:1500px;padding-inline:clamp(1rem,2vw,2.1rem)}
+[data-testid="stSidebar"]{background:#19283e;color:#f2f6ff;border:0}
+[data-testid="stSidebar"] :is(h2,p,label,small,summary){color:#edf3ff}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{color:#b5c5df}
+[data-testid="stSidebar"] [role="radiogroup"]{gap:4px}
+[data-testid="stSidebar"] [role="radiogroup"] label{width:100%;padding:.62rem .9rem;border-radius:8px}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#2857a7}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#33496c}
+[data-testid="stSidebar"] [data-testid="stExpander"],[data-testid="stSidebar"] [data-testid="stForm"]{background:#243650;border-color:#40516a}
+[data-testid="stSidebar"] button[kind="secondary"]{background:#2c4060;border-color:#455b7a;color:white}
+.portal-top{display:flex;justify-content:space-between;gap:1rem;align-items:center;border-bottom:1px solid #dce4ef;color:#213755;padding:.75rem 1rem;background:white;border-radius:10px}
+.portal-top span{font-size:.84rem}.portal-title{font:700 clamp(1.7rem,3.1vw,2.4rem)/1.2 system-ui,sans-serif;margin:1.2rem 0 .5rem;color:#112340}
+.ringkasan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:.5rem}
+.angka{background:white;border-radius:12px;border:1px solid #dce5f0;box-shadow:0 4px 14px #20345608;display:flex;align-items:center;gap:.8rem;padding:1rem;min-height:92px}
+.angka strong,.angka small,.aktivitas small{display:block}.angka strong{font:700 1.7rem/1.15 system-ui;color:#132846}.angka small,.aktivitas small{color:#536680;font-size:.83rem}
+.simbol{width:42px;height:42px;display:grid;place-items:center;flex-shrink:0;border-radius:11px;color:white;font:600 1.65rem/1 system-ui}
+.biru{background:#336be1}.hijau{background:#22865a}.jingga{background:#c7671b}.ungu{background:#7660cf}
+.aktivitas{border-left:3px solid #6087dd;padding:0 .65rem;margin:.75rem 0;color:#203351}
+[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stVerticalBlock"][data-border="true"]{background:#fff;border-radius:12px}
+@media(max-width:1000px){.ringkasan{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.angka{padding:.7rem;min-height:74px;gap:.55rem}.simbol{width:32px;height:32px}.portal-top{flex-wrap:wrap}}
+.st-key-form_pinjam_panel,.st-key-panel_daftar,.st-key-panel_aktivitas,.st-key-panel_aturan{background:white;border-color:#e0e7f1!important;box-shadow:0 3px 10px #172e4e06}
+.st-key-form_pinjam_panel [data-testid="stForm"]{border:0;padding:0;background:white}
+[data-testid="stMain"]:has(.portal-top) h3{font-size:1.17rem;color:#172e50}
+[data-testid="stSidebar"] [role="radiogroup"] label{border-radius:6px}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{color:#d2dfef!important}
+
+/* Halaman akses: foto dan formulir berada pada satu permukaan. */
+[data-testid="stMain"]:has(.portal-cover){background:radial-gradient(ellipse at 15% 18%,#dce7f2,transparent 68%),#f3f5f9}
+[data-testid="stMainBlockContainer"]:has(.portal-cover){max-width:1260px;padding:clamp(4rem,9vh,7rem) clamp(1rem,3vw,3rem) 3rem}
+.st-key-login_shell{background:white;border:1px solid #d4dde7;border-radius:22px;box-shadow:0 24px 68px #11233e15;margin:0 auto;padding:9px;max-width:1180px}
+.portal-cover{color:#fff;background:#102844;border-radius:16px;overflow:hidden}
+.cover-image{min-height:clamp(390px,55vh,600px);padding:clamp(1.4rem,3vw,3rem);display:flex;flex-direction:column;justify-content:space-between;gap:3rem;background:linear-gradient(180deg,#091a30a6 0%,#091a3055 34%,#091a30ed 100%),url("./app/static/ruang-baca.jpg") center/cover}
+.brand-lock{display:flex;align-items:center;gap:.7rem;font:650 1.07rem/1.25 system-ui;letter-spacing:-.025em}
+.book-mark{display:inline-flex;align-items:center;justify-content:center;gap:2px;width:40px;height:40px;border-radius:12px;background:#3374df}
+.book-mark:before,.book-mark:after{content:"";width:10px;height:15px;background:#fff;transform:skewY(10deg);border-radius:2px}
+.book-mark:after{transform:skewY(-10deg);background:#d3e5ff}
+.cover-text h1{color:#fff;margin:0;padding:0;font:500 clamp(3.35rem,5.8vw,5.4rem)/.95 Georgia,serif;letter-spacing:-.055em}
+.cover-text h1 em{color:#c5defa;font-weight:400}.cover-text p{color:#eff5fd;max-width:32ch;line-height:1.55;font-size:1rem;margin:1.25rem 0 0}
+.cover-stats{display:flex;padding:1.1rem clamp(1.4rem,3vw,3rem);gap:2rem;border-top:1px solid #ffffff30}
+.cover-stats>div{display:grid;gap:.15rem}.cover-stats>div+div{border-left:1px solid #ffffff44;padding-left:2rem}
+.cover-stats strong{color:white;font:650 1.45rem/1.2 system-ui}.cover-stats span{font-size:.84rem;color:#d8e5f4}
+.st-key-kartu_akses{padding:clamp(1.2rem,3.1vw,3.1rem);gap:.85rem}
+.st-key-kartu_akses h2{font:700 clamp(1.7rem,2.55vw,2.35rem)/1.14 system-ui,sans-serif;letter-spacing:-.045em;color:#122948;padding:0;margin:0}
+.st-key-kartu_akses [data-testid="stCaptionContainer"] p{font-size:.97rem;color:#506178;margin:0}
+.st-key-kartu_akses [data-testid="stForm"]{border:none;background:none;padding:0}
+.st-key-kartu_akses [data-baseweb="input"]{background:white;border:1px solid #cbd5e1;border-radius:9px;min-height:45px}
+.st-key-kartu_akses [data-baseweb="input"]:focus-within{outline:2px solid #517fda}
+.st-key-kartu_akses [data-testid="stButtonGroup"]{width:100%;background:#edf2f8;border-radius:10px;padding:4px}
+.st-key-kartu_akses [data-testid="stButtonGroup"] > div{width:100%}
+.st-key-kartu_akses [data-testid="stButtonGroup"] button{flex:1;min-height:40px;border:none;border-radius:7px}
+.st-key-kartu_akses button[kind="segmented_controlActive"]{background:white!important;color:#19448a!important;box-shadow:0 1px 5px #14294321}
+.st-key-kartu_akses [data-testid="stFormSubmitButton"] button{min-height:46px}
+@media(max-width:640px){[data-testid="stMainBlockContainer"]:has(.portal-cover){padding:3.6rem .65rem 1rem}.st-key-login_shell{padding:6px;border-radius:15px}.cover-image{min-height:145px;padding:1rem;gap:.8rem}.brand-lock{font-size:.9rem}.book-mark{width:30px;height:30px}.cover-text h1{font-size:2rem}.cover-text h1 br{display:none}.cover-text h1 em:before{content:" "}.cover-text p,.cover-stats{display:none}.st-key-kartu_akses{padding:1rem .75rem}.portal-cover{border-radius:10px}}
+
+[data-testid="stMain"]:has(.portal-cover){background:linear-gradient(132deg,#e4ebf6,#f7f9fe 54%,#e8f0fb)}
+[data-testid="stMainBlockContainer"]:has(.portal-cover){max-width:1536px;padding:3.4rem clamp(1rem,2.7vw,3rem) 1.4rem}
+.st-key-login_shell{background:none;border:0;box-shadow:none;max-width:none;padding:0}
+.portal-cover{display:flex;flex-direction:column;border-radius:22px;overflow:hidden;color:white;background:#15243b}
+.isi-cover{padding:clamp(1.6rem,3.9vw,4.3rem);padding-bottom:2rem;background:linear-gradient(110deg,#101f37f5,#13233bce),url("./app/static/ruang-baca.jpg") center/cover}
+.brand-lock small{display:block;font-size:.8rem;font-weight:400;margin-top:.15rem}
+.cover-text{margin:clamp(2rem,5vh,4.5rem) 0 2rem}.cover-text h1{font:740 clamp(2.2rem,3.6vw,3.9rem)/1.12 system-ui,sans-serif;letter-spacing:-.045em}.cover-text h1 em{color:#6ea9ff;font-style:normal;font-weight:740}
+.cover-stats{border:0;padding:0;gap:clamp(.7rem,2vw,2rem);flex-wrap:wrap}.cover-stats>div+div{padding-left:clamp(.7rem,2vw,2rem)}
+.meja-baca{height:clamp(175px,26vh,295px);background:linear-gradient(#15243b55,transparent 40%),url("./app/static/meja-perpustakaan.jpg") center 57%/cover}
+.st-key-kartu_akses{background:white;border:1px solid #e3e9f3;border-radius:24px;box-shadow:0 18px 60px #213d6b10;padding:clamp(1.65rem,3.7vw,4rem);gap:1rem}
+.st-key-kartu_akses h2,.st-key-kartu_akses [data-testid="stCaptionContainer"]{text-align:center}.ikon-masuk{display:grid;place-items:center}.ikon-masuk .book-mark{width:50px;height:50px}
+.st-key-kartu_akses button[kind="segmented_controlActive"]{background:#205dd8!important;color:#fff!important}
+.st-key-kartu_akses hr{margin:.3rem 0}
+@media(max-width:640px){.isi-cover{padding:1rem 1.2rem}.cover-text{margin:.8rem 0 0}.cover-text h1{font-size:1.7rem}.cover-text h1 br{display:none}.cover-text h1 br:after{content:" "}.meja-baca,.cover-stats{display:none}.st-key-kartu_akses{margin-top:.25rem;padding:1.4rem 1.1rem}.portal-cover{border-radius:14px}}
 </style>
