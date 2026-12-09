@@ -56,6 +56,10 @@ class Database:
             koneksi.execute("BEGIN IMMEDIATE")
             for ddl in SKEMA:
                 koneksi.execute(ddl)
+            if koneksi.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='akun'").fetchone():
+                koneksi.execute("""CREATE TRIGGER IF NOT EXISTS jaga_akun_anggota BEFORE DELETE ON anggota
+                    WHEN EXISTS (SELECT 1 FROM akun WHERE peran='anggota' AND id_lokal=OLD.id)
+                    BEGIN SELECT RAISE(ABORT, 'anggota_masih_punya_akun'); END""")
             koneksi.execute("CREATE TABLE IF NOT EXISTS versi (id INTEGER PRIMARY KEY, revisi INTEGER NOT NULL)")
             baru = koneksi.execute("INSERT OR IGNORE INTO versi VALUES (1, 0)").rowcount
             if baru:

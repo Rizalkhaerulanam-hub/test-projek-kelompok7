@@ -4,7 +4,7 @@ import sqlite3
 import streamlit as st
 
 import database
-from akses import cari_akses
+import akses
 from models.anggota import Anggota
 from models.buku import Buku
 from models.peminjaman import Peminjaman
@@ -78,35 +78,26 @@ def init_data():
     return petugas
 
 
-# Periksa identitas sebelum memuat data dan sebelum memproses setiap aksi UI.
-try:
-    pengaturan_login = st.secrets.get("auth", {})
-    aturan_akses = st.secrets.get("akses", {})
-except FileNotFoundError:
-    pengaturan_login = aturan_akses = {}
-
-if not pengaturan_login or not aturan_akses:
-    st.error("Login belum dikonfigurasi. Hubungi pengelola perpustakaan.")
-    st.stop()
-
-if not st.user.is_logged_in:
-    st.title("Perpustakaan")
-    if st.button("Masuk", type="primary"):
-        st.login()
-    st.stop()
-
-if st.sidebar.button("Keluar"):
-    st.logout()
-    st.stop()
-
-akun = cari_akses(st.user.to_dict(), aturan_akses)
-if akun is None:
-    st.error("Akses ditolak. Jika sesi kedaluwarsa, keluar dan masuk kembali.")
-    st.stop()
-
 db = database.Database(database.lokasi_database())
 petugas = buat_petugas()
 try:
+    akses.siapkan(db)
+    akun = akses.sesi(db, st.session_state.get("kunci_login"))
+    if akun is None:
+        st.title("Perpustakaan")
+        with st.form("login_lokal", clear_on_submit=True):
+            username = st.text_input("Username", max_chars=80)
+            password = st.text_input("Password", type="password", max_chars=256)
+            if st.form_submit_button("Masuk", type="primary"):
+                kunci = akses.masuk(db, username, password)
+                if kunci:
+                    st.session_state.kunci_login = kunci
+                    st.rerun()
+                st.error("Login gagal. Periksa username dan password, atau coba lagi sebentar.")
+        st.stop()
+    if st.sidebar.button("Keluar"):
+        st.session_state.clear()
+        st.rerun()
     db.siapkan(init_data())
     st.session_state.no_transaksi = db.muat(petugas)
 except (OSError, sqlite3.Error):
@@ -119,6 +110,12 @@ def simpan():
         db.simpan(petugas)
     except database.KonflikData:
         st.warning("Sesi lain telah memperbarui data. Muat ulang halaman dan ulangi tindakan Anda.")
+        st.stop()
+    except sqlite3.IntegrityError as e:
+        if str(e) == "anggota_masih_punya_akun":
+            st.error("Cabut login anggota sebelum menghapus data anggotanya.")
+        else:
+            st.error("Perubahan gagal disimpan karena konflik data.")
         st.stop()
     except (OSError, sqlite3.Error):
         st.error("Perubahan gagal disimpan. Muat ulang halaman sebelum mencoba lagi.")
@@ -292,14 +289,28 @@ if akun.peran == "petugas":
                         st.error("ID anggota sudah terdaftar.")
         daftar_a = petugas.get_daftar_anggota()
         if daftar_a:
+            with st.expander("Kelola login anggota"):
+                with st.form("login_anggota", clear_on_submit=True):
+                    sasaran = st.selectbox("Akun untuk anggota", [a.get_id() for a in daftar_a],
+                                           format_func=lambda i: f"{i} - {petugas.cari_anggota(i).get_nama()}")
+                    nama_login = st.text_input("Username anggota", max_chars=80)
+                    sandi_baru = st.text_input("Password anggota", type="password", max_chars=256)
+                    if st.form_submit_button("Buat akun anggota"):
+                        try:
+                            akses.buat(db, "anggota", sasaran, nama_login, sandi_baru)
+                            st.success("Akun anggota berhasil dibuat.")
+                        except ValueError as e:
+                            st.error(str(e))
+                    if st.form_submit_button("Cabut login anggota"):
+                        if akses.cabut_anggota(db, sasaran):
+                            st.success("Login anggota telah dicabut.")
+                        else:
+                            st.info("Anggota ini belum memiliki akun.")
             with st.expander("Hapus anggota"):
                 hapus_id = st.selectbox("Pilih anggota", [a.get_id() for a in daftar_a], key="ha_pilih",
                                         format_func=lambda i: f"{i} - {petugas.cari_anggota(i).get_nama()}")
                 if st.button("Hapus Anggota"):
-                    if any(a.get("id") == hapus_id and a.get("peran") == "anggota"
-                           for a in aturan_akses["akun"].values()):
-                        st.warning("Cabut akses login anggota ini sebelum menghapus datanya.")
-                    elif petugas.hapus_anggota(hapus_id):
+                    if petugas.hapus_anggota(hapus_id):
                         simpan()
                         st.toast("Anggota dihapus.", icon="🗑️")
                         st.rerun()

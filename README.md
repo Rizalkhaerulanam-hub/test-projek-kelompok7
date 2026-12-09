@@ -19,36 +19,17 @@ https://perpustakaan-kelompok7.streamlit.app/
 
 ## Mengaktifkan login anggota dan petugas
 
-Aplikasi memakai OpenID Connect (OIDC). Setiap orang masuk dengan akun penyedia identitasnya. Pengelola menetapkan peran di konfigurasi server. Untuk anggota, ID lokal harus sama persis dengan ID pada daftar anggota perpustakaan.
+Jalankan perintah berikut dari folder proyek pada komputer atau server aplikasi.
 
-1. Daftarkan aplikasi web pada penyedia OIDC. Daftarkan callback `http://localhost:8501/oauth2callback` untuk lokal, atau URL HTTPS aplikasi diikuti `/oauth2callback` untuk deployment.
-2. Tambahkan konfigurasi berikut ke `.streamlit/secrets.toml` atau panel Secrets Streamlit. Ganti seluruh nilai contoh dengan nilai milik instalasi Anda. Buat cookie_secret acak, misalnya dengan `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-3. Ambil issuer dan subjek akun dari penyedia identitas. Issuer harus sama persis dengan klaim `iss`, dan kunci setiap entri akun harus berupa nilai `sub` untuk aplikasi ini. Berikan satu ID per orang. Akses anggota baru aktif setelah data anggotanya tersedia. Untuk mencabut akses, hapus entri akun dan muat ulang konfigurasi. Cabut pemetaan lama sebelum menghapus anggota atau memakai kembali ID.
-4. Jalankan `python -m pip install -r requirements.txt`, lalu `python -m streamlit run app.py`. Gunakan tombol **Masuk**. Konfigurasi sebenarnya harus tetap privat.
+1. Pasang dependensi dengan `python -m pip install -r requirements.txt`.
+2. Buat akun petugas pertama dengan `python akses.py rina P001`. Ganti rina dan P001 sesuai identitas petugas. Ketik password minimal 12 karakter saat diminta, lalu ulangi. Untuk petugas tambahan, gunakan username dan ID lain.
+3. Jalankan `python -m streamlit run app.py`, lalu masuk dengan username dan password tadi.
+4. Di tab **Anggota**, tambahkan data anggota jika perlu. Buka **Kelola login anggota**, pilih anggota, isi username dan password, lalu klik **Buat akun anggota**. Bagikan kredensial secara pribadi. Untuk mengganti kredensial anggota, cabut login lama dan buat akun kembali untuk ID anggota yang sama.
 
-```toml
-[auth]
-redirect_uri = "http://localhost:8501/oauth2callback"
-cookie_secret = "GANTI_DENGAN_NILAI_ACAK"
-client_id = "CLIENT_ID"
-client_secret = "CLIENT_SECRET"
-server_metadata_url = "https://id.example.org/.well-known/openid-configuration"
-
-[akses]
-issuer = "https://id.example.org"
-
-[akses.akun."SUBJEK_ANGGOTA"]
-peran = "anggota"
-id = "A001"
-
-[akses.akun."SUBJEK_PETUGAS"]
-peran = "petugas"
-id = "P001"
-```
-
+Jika memperbarui instalasi lama, gunakan kembali berkas database perpustakaan yang sama. Jalankan perintah pembuatan akun dan aplikasi dengan lokasi database yang sama. Akun login lokal perlu dibuat untuk setiap pengguna lama. Username tidak membedakan huruf besar/kecil. Lima percobaan gagal mengunci login akun selama satu menit. Gunakan HTTPS jika aplikasi diakses lewat jaringan publik.
 
 ## Penyimpanan internal
 
 Buku, anggota, dan transaksi tersimpan di `data/perpustakaan.sqlite3` pada komputer atau server yang menjalankan aplikasi. Folder dan database dibuat otomatis pada penggunaan pertama setelah login. Database baru diisi dengan data contoh. Seluruh sesi pada instalasi yang sama menggunakan berkas yang sama.
 
-Gunakan direktori yang dapat ditulis dan tetap tersedia setelah restart atau deployment. Jika memakai container, pasang volume lokal persisten pada direktori data. Untuk memilih berkas lain, atur variabel lingkungan `PERPUSTAKAAN_DB_PATH` ke lokasi absolut berkas SQLite sebelum menjalankan aplikasi. Untuk mencadangkan, hentikan aplikasi lalu salin direktori data. Konfigurasi OIDC tetap digunakan untuk login. Data pada layanan lama memerlukan migrasi terpisah jika ingin digunakan kembali.
+Gunakan direktori yang dapat ditulis dan tetap tersedia setelah restart atau deployment. Jika memakai container, pasang volume lokal persisten pada direktori data. Untuk memilih berkas lain, atur variabel lingkungan `PERPUSTAKAAN_DB_PATH` ke lokasi absolut berkas SQLite sebelum menjalankan aplikasi. Untuk mencadangkan, hentikan aplikasi lalu salin direktori data. Akun login disimpan di berkas SQLite yang sama. Data pada layanan lama memerlukan migrasi terpisah jika ingin digunakan kembali.
